@@ -1,4 +1,5 @@
 #include "bike_computer.h"
+#include "power_manager.h"
 
 // Simulazione dei dati e azzeramento della pedalata.
 void resetRide()
@@ -57,7 +58,7 @@ void updateSimulation()
         pressure = 1013.2 - (baroAltitude - 185.0) * 0.12;
     }
 
-    if (currentScreen == DASHBOARD)
+    if (isDisplayOn() && currentScreen == DASHBOARD)
     {
         drawSpeed();
         drawData();

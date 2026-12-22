@@ -1,12 +1,12 @@
 #include "bike_computer.h"
+#include "power_manager.h"
 
 // Punto di ingresso Arduino: inizializzazione e ciclo principale.
 void setup()
 {
     Serial.begin(115200);
 
-    pinMode(TFT_BL, OUTPUT);
-    digitalWrite(TFT_BL, HIGH);
+    initPowerManager();
 
     SPI.begin(
         TFT_SCLK,
@@ -31,6 +31,7 @@ void setup()
     lastUpdate = millis();
 
     drawDashboard();
+    notifyDisplayInteraction();
 
     Serial.println("Bike Computer v0.1 ready");
 }
@@ -44,6 +45,15 @@ void loop()
     int x, y;
 
     bool pressed = readTouch(x, y);
+
+    // Il tocco di risveglio non deve attivare i pulsanti.
+    if (consumeWakeTouch(pressed))
+    {
+        touchWasPressed = pressed;
+        updateSimulation();
+        delay(20);
+        return;
+    }
 
     // One action per touch
     if (pressed && !touchWasPressed)
@@ -59,6 +69,7 @@ void loop()
     touchWasPressed = pressed;
 
     updateSimulation();
+    updatePowerManager();
 
     delay(20);
 }
