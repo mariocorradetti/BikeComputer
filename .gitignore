@@ -1,0 +1,16 @@
+# File temporanei PlatformIO
+.pio/
+
+# Configurazioni locali VS Code
+.vscode/
+
+# File temporanei
+*.tmp
+*.log
+
+# File di sistema Windows
+Thumbs.db
+Desktop.ini
+
+# Credenziali e configurazioni private
+.env
