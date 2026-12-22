@@ -44,6 +44,14 @@ void setup()
 
 void loop()
 {
+    // Diagnostica USB periodica: non dipende dai messaggi di avvio.
+    static unsigned long lastDiagnostic = 0;
+    unsigned long now = millis();
+    if (now - lastDiagnostic >= 5000) {
+        lastDiagnostic = now;
+        Serial.printf("[BikeComputer] Firmware attivo - uptime: %lu s\n", now / 1000);
+    }
+
     int x, y;
 
     bool pressed = readTouch(x, y);
