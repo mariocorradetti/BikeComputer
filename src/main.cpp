@@ -1,5 +1,6 @@
 #include "bike_computer.h"
 #include "power_manager.h"
+#include "ble_telemetry.h"
 
 // Punto di ingresso Arduino: inizializzazione e ciclo principale.
 void setup()
@@ -7,6 +8,7 @@ void setup()
     Serial.begin(115200);
 
     initPowerManager();
+    initBleTelemetry();
 
     SPI.begin(
         TFT_SCLK,
@@ -69,6 +71,7 @@ void loop()
     touchWasPressed = pressed;
 
     updateSimulation();
+    updateBleTelemetry();
     updatePowerManager();
 
     delay(20);
