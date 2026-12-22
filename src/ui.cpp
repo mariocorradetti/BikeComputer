@@ -1,0 +1,315 @@
+#include "bike_computer.h"
+
+// Disegno delle schermate e formattazione dei dati.
+void formatTime(char *buffer, size_t size)
+{
+    unsigned long seconds = rideTimeMs / 1000;
+
+    unsigned long hours = seconds / 3600;
+    unsigned long minutes = (seconds % 3600) / 60;
+    unsigned long secs = seconds % 60;
+
+    snprintf(buffer, size, "%02lu:%02lu:%02lu",
+             hours, minutes, secs);
+}
+
+// =======================
+// CENTERED TEXT
+// =======================
+
+void drawCenteredText(
+    const char *text,
+    int centerX,
+    int y,
+    int size,
+    uint16_t color
+)
+{
+    int16_t x1, y1;
+    uint16_t w, h;
+
+    tft.setTextSize(size);
+    tft.setTextColor(color);
+
+    tft.getTextBounds(text, 0, 0,
+                      &x1, &y1, &w, &h);
+
+    tft.setCursor(centerX - w / 2, y);
+    tft.print(text);
+}
+
+// =======================
+// HEADER
+// =======================
+
+void drawHeader()
+{
+    tft.fillRect(0, 0, SCREEN_W, 26, PANEL_COLOR);
+
+    tft.setTextSize(2);
+    tft.setTextColor(CYAN_COLOR);
+    tft.setCursor(8, 6);
+    tft.print("BIKE");
+
+    // Ride status indicator
+    tft.fillCircle(
+        105, 13, 5,
+        rideRunning ? GREEN_COLOR : GRAY_COLOR
+    );
+
+    // Battery icon
+    tft.drawRect(199, 7, 29, 13, WHITE_COLOR);
+    tft.fillRect(228, 11, 3, 5, WHITE_COLOR);
+
+    tft.fillRect(202, 10, 21, 7, GREEN_COLOR);
+}
+
+// =======================
+// SPEED
+// =======================
+
+void drawSpeed()
+{
+    tft.fillRect(0, 27, 240, 85, BG_COLOR);
+
+    drawCenteredText(
+        "SPEED", 120, 29, 2, GRAY_COLOR
+    );
+
+    char buffer[12];
+
+    snprintf(buffer, sizeof(buffer),
+             "%.1f", speedKmh);
+
+    drawCenteredText(
+        buffer, 120, 46, 6, WHITE_COLOR
+    );
+
+    drawCenteredText(
+        "km/h", 120, 99, 1, CYAN_COLOR
+    );
+}
+
+// =======================
+// DATA PANEL
+// =======================
+
+void drawPanel(
+    int x, int y,
+    const char *label,
+    const char *value
+)
+{
+    tft.fillRoundRect(
+        x, y, 114, 43, 5, PANEL_COLOR
+    );
+
+    tft.setTextSize(1);
+    tft.setTextColor(GRAY_COLOR);
+    tft.setCursor(x + 6, y + 5);
+    tft.print(label);
+
+    tft.setTextSize(2);
+    tft.setTextColor(WHITE_COLOR);
+    tft.setCursor(x + 6, y + 20);
+    tft.print(value);
+}
+
+// =======================
+// DATA
+// =======================
+
+void drawData()
+{
+    char buffer[24];
+
+    snprintf(buffer, sizeof(buffer),
+             "%.2f km", distanceKm);
+
+    drawPanel(3, 113, "DISTANCE", buffer);
+
+    formatTime(buffer, sizeof(buffer));
+
+    drawPanel(123, 113, "TIME", buffer);
+
+    snprintf(buffer, sizeof(buffer),
+             "%.0f m", baroAltitude);
+
+    drawPanel(3, 160, "ALTITUDE", buffer);
+
+    snprintf(buffer, sizeof(buffer),
+             "%.1f%%", slope);
+
+    drawPanel(123, 160, "SLOPE", buffer);
+
+    snprintf(buffer, sizeof(buffer),
+             "%.1f C", temperature);
+
+    drawPanel(3, 207, "TEMP", buffer);
+
+    snprintf(buffer, sizeof(buffer),
+             "%.1f", pressure);
+
+    drawPanel(123, 207, "PRESS hPa", buffer);
+}
+
+// =======================
+// BUTTON
+// =======================
+
+void drawButton(
+    int x, int y,
+    int w, int h,
+    const char *label,
+    uint16_t color
+)
+{
+    tft.fillRoundRect(
+        x, y, w, h, 5, PANEL_COLOR
+    );
+
+    tft.drawRoundRect(
+        x, y, w, h, 5, color
+    );
+
+    drawCenteredText(
+        label, x + w / 2,
+        y + (h - 16) / 2,
+        2, color
+    );
+}
+
+// =======================
+// DASHBOARD BUTTONS
+// =======================
+
+void drawButtons()
+{
+    drawButton(
+        3, 263, 75, 43,
+        rideRunning ? "STOP" : "START",
+        rideRunning ? RED_COLOR : GREEN_COLOR
+    );
+
+    drawButton(
+        82, 263, 75, 43,
+        "MAP", CYAN_COLOR
+    );
+
+    drawButton(
+        161, 263, 76, 43,
+        "SETUP", CYAN_COLOR
+    );
+}
+
+// =======================
+// DASHBOARD
+// =======================
+
+void drawDashboard()
+{
+    tft.fillScreen(BG_COLOR);
+
+    drawHeader();
+    drawSpeed();
+    drawData();
+    drawButtons();
+}
+
+// =======================
+// MAP SCREEN
+// =======================
+
+void drawMap()
+{
+    tft.fillScreen(BG_COLOR);
+
+    tft.fillRect(
+        0, 0, SCREEN_W, 35, PANEL_COLOR
+    );
+
+    drawCenteredText(
+        "GPS MAP", 120, 9, 2, CYAN_COLOR
+    );
+
+    // Placeholder map area
+    tft.drawRect(
+        5, 42, 230, 215, GRAY_COLOR
+    );
+
+    // Grid
+    for (int x = 25; x < 235; x += 25)
+    {
+        tft.drawFastVLine(
+            x, 43, 213, PANEL_COLOR
+        );
+    }
+
+    for (int y = 67; y < 257; y += 25)
+    {
+        tft.drawFastHLine(
+            6, y, 228, PANEL_COLOR
+        );
+    }
+
+    // Simulated position
+    tft.fillCircle(
+        120, 145, 7, CYAN_COLOR
+    );
+
+    tft.drawCircle(
+        120, 145, 12, WHITE_COLOR
+    );
+
+    drawCenteredText(
+        "GPS SIMULATED", 120, 215,
+        1, GRAY_COLOR
+    );
+
+    drawButton(
+        35, 270, 170, 40,
+        "BACK", CYAN_COLOR
+    );
+}
+
+// =======================
+// SETTINGS SCREEN
+// =======================
+
+void drawSettings()
+{
+    tft.fillScreen(BG_COLOR);
+
+    tft.fillRect(
+        0, 0, SCREEN_W, 35, PANEL_COLOR
+    );
+
+    drawCenteredText(
+        "SETTINGS", 120, 9, 2, CYAN_COLOR
+    );
+
+    drawCenteredText(
+        "BIKE COMPUTER", 120, 60,
+        2, WHITE_COLOR
+    );
+
+    drawCenteredText(
+        "Version 0.1", 120, 85,
+        1, GRAY_COLOR
+    );
+
+    drawCenteredText(
+        "Simulation mode", 120, 120,
+        2, GREEN_COLOR
+    );
+
+    drawButton(
+        25, 165, 190, 40,
+        "RESET RIDE", YELLOW_COLOR
+    );
+
+    drawButton(
+        35, 270, 170, 40,
+        "BACK", CYAN_COLOR
+    );
+}
