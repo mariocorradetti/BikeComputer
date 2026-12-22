@@ -1,38 +1,50 @@
 #include "ble_telemetry.h"
 #include "bike_computer.h"
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
+#include <BLE.h>
 
-// UUID condivisi con l'app Android.
-static const char* SERVICE_UUID = "7e8a0001-6f43-4b9e-9f62-4b696b65434f";
-static const char* DATA_UUID = "7e8a0002-6f43-4b9e-9f62-4b696b65434f";
-static BLECharacteristic* telemetry = nullptr;
-static volatile bool connected = false;
+// UUID invariati: compatibilita con l'app Android.
+static const BLEUUID SERVICE_UUID("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
+static const BLEUUID DATA_UUID("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
+static BLECharacteristic telemetry;
 static unsigned long lastSent = 0;
 
-class ServerCallbacks : public BLEServerCallbacks {
-    void onConnect(BLEServer*) override { connected = true; }
-    void onDisconnect(BLEServer* server) override {
-        connected = false;
-        server->startAdvertising();
-    }
-};
-
 void initBleTelemetry() {
-    BLEDevice::init("BikeComputer");
-    BLEServer* server = BLEDevice::createServer();
-    server->setCallbacks(new ServerCallbacks());
-    BLEService* service = server->createService(SERVICE_UUID);
-    telemetry = service->createCharacteristic(DATA_UUID,
-        BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
-    telemetry->addDescriptor(new BLE2902());
-    service->start();
-    BLEAdvertising* advertising = BLEDevice::getAdvertising();
-    advertising->addServiceUUID(SERVICE_UUID);
-    advertising->setScanResponse(true);
-    advertising->start();
+    BTStatus status = BLE.begin("BikeComputer");
+    if (!status) {
+        Serial.printf("Errore inizializzazione BLE: %s\n", status.toString());
+        return;
+    }
+    BLEServer server = BLE.createServer();
+    if (!server) {
+        Serial.println("Errore creazione server BLE");
+        return;
+    }
+    BLEService service = server.createService(SERVICE_UUID);
+    if (!service) {
+        Serial.println("Errore creazione servizio BLE");
+        return;
+    }
+    telemetry = service.createCharacteristic(DATA_UUID,
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    if (!telemetry) {
+        Serial.println("Errore creazione caratteristica BLE");
+        return;
+    }
+    // Il descrittore CCCD viene creato automaticamente dalla libreria.
+    server.advertiseOnDisconnect(true);
+    status = server.start();
+    if (!status) {
+        Serial.printf("Errore avvio server BLE: %s\n", status.toString());
+        return;
+    }
+    BLEAdvertising advertising = BLE.getAdvertising();
+    advertising.addServiceUUID(SERVICE_UUID);
+    advertising.setScanResponse(true);
+    status = advertising.start();
+    if (!status) {
+        Serial.printf("Errore advertising BLE: %s\n", status.toString());
+        return;
+    }
     Serial.println("BLE BikeComputer pronto");
 }
 
@@ -40,7 +52,7 @@ void initBleTelemetry() {
 // quota (m), pendenza (%). Tutti float a 32 bit tranne il tempo uint32.
 // Invio a 1 Hz anche quando il display e in standby.
 void updateBleTelemetry() {
-    if (!connected || !telemetry) return;
+    if (!telemetry || telemetry.getSubscribedCount() == 0) return;
     unsigned long now = millis();
     if (now - lastSent < 1000) return;
     lastSent = now;
@@ -52,6 +64,6 @@ void updateBleTelemetry() {
         float grade;
     } packet = {speedKmh, distanceKm, (uint32_t)rideTimeMs, gpsAltitude, slope};
     static_assert(sizeof(Packet) == 20, "Dimensione pacchetto BLE");
-    telemetry->setValue((uint8_t*)&packet, sizeof(packet));
-    telemetry->notify();
+    telemetry.setValue((const uint8_t*)&packet, sizeof(packet));
+    telemetry.notify();
 }
