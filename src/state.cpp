@@ -3,32 +3,6 @@
 // Stato condiviso del ciclocomputer. I dati sono ancora simulati.
 Adafruit_ILI9341 tft(TFT_CS, TFT_DC, TFT_RST);
 
-#define SCREEN_W 240
-#define SCREEN_H 320
-
-// =======================
-// COLORS
-// =======================
-
-#define BG_COLOR      0x0841
-#define PANEL_COLOR   0x18E3
-#define CYAN_COLOR    0x07FF
-#define WHITE_COLOR   0xFFFF
-#define GRAY_COLOR    0xAD55
-#define GREEN_COLOR   0x07E0
-#define RED_COLOR     0xF800
-#define YELLOW_COLOR  0xFFE0
-
-// =======================
-// SCREEN MANAGEMENT
-// =======================
-
-enum Screen {
-    DASHBOARD,
-    MAP_SCREEN,
-    SETTINGS_SCREEN
-};
-
 Screen currentScreen = DASHBOARD;
 
 // =======================
