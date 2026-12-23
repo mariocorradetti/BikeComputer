@@ -236,6 +236,7 @@ public class MainActivity extends Activity {
         storageErrorShown = true;
         Toast.makeText(this, "Errore salvataggio: " + e.getMessage(), Toast.LENGTH_LONG).show();
     }
+    // Storico sul telefono: selezione uscita, grafici, rinomina ed eliminazione.
     private void showHistory() {
         java.util.List<org.json.JSONObject> list = sessions.list();
         if (list.isEmpty()) {
