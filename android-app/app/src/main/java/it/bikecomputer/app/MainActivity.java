@@ -27,6 +27,9 @@ public class MainActivity extends Activity {
     private BluetoothGatt gatt;
     private TextView status;
     private Dashboard dashboard;
+    private LinearLayout pages, navigation;
+    private ScrollView scroll;
+    private int page = 0;
     private Button connect;
     private boolean scanning;
     private SessionStore sessions;
@@ -70,10 +73,76 @@ public class MainActivity extends Activity {
         });
         history.setOnClickListener(v -> showHistory());
         updateSessionButtons();
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Dashboard.BG);
-        scroll.addView(dashboard.root);
-        setContentView(scroll);
+        // Navigazione inferiore fissa: il contenuto centrale può scorrere.
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(1); shell.setBackgroundColor(Dashboard.BG);
+        scroll = new ScrollView(this); scroll.setFillViewport(true);
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        navigation = new LinearLayout(this);
+        navigation.setBackgroundColor(Dashboard.CARD);
+        shell.addView(navigation);
+        setContentView(shell);
+        showPage(0);
+    }
+
+    private void showPage(int index) {
+        page = index;
+        navigation.removeAllViews();
+        String[] names = {"Dashboard", "Uscite", "Statistiche", "Impostazioni"};
+        String[] icons = {"◉", "▤", "▥", "⚙"};
+        for (int i=0; i<names.length; i++) {
+            final int target=i;
+            LinearLayout tab = new LinearLayout(this); tab.setOrientation(1);
+            tab.setGravity(android.view.Gravity.CENTER);
+            tab.setPadding(0,dashboard.dp(8),0,dashboard.dp(8));
+            int color = i==index ? Dashboard.ACCENT : Dashboard.MUTED;
+            TextView icon=dashboard.label(icons[i],22,color); icon.setGravity(17); tab.addView(icon);
+            TextView label=dashboard.label(names[i],11,color); label.setGravity(17); tab.addView(label);
+            tab.setContentDescription(names[i]); tab.setSelected(i==index);
+            tab.setOnClickListener(v -> showPage(target));
+            navigation.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        if (scroll.getChildCount()>0) scroll.removeAllViews();
+        if (index==0) scroll.addView(dashboard.root);
+        else {
+            LinearLayout content=new LinearLayout(this); content.setOrientation(1);
+            content.setPadding(dashboard.dp(18),dashboard.dp(22),dashboard.dp(18),dashboard.dp(20));
+            content.addView(dashboard.label(names[index],32,Dashboard.TEXT));
+            if (index==1) {
+                content.addView(dashboard.label("Archivio locale delle attività",15,Dashboard.MUTED));
+                Button open=dashboard.button("Apri storico uscite",true);
+                open.setOnClickListener(v -> showHistory()); content.addView(open);
+                for (org.json.JSONObject o:sessions.list()) {
+                    if (!o.has("end")) continue;
+                    String name=o.optString("name","");
+                    if (name.isEmpty()) name=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(o.optLong("start")));
+                    LinearLayout card=dashboard.panel();
+                    card.addView(dashboard.label(name,19,Dashboard.TEXT));
+                    card.addView(dashboard.label(String.format(Locale.ITALY,"%.2f km  •  %.1f km/h max",o.optDouble("distanceKm"),o.optDouble("maxSpeedKmh")),14,Dashboard.MUTED));
+                    card.setOnClickListener(v -> RideCharts.show(this,o));
+                    content.addView(card,dashboard.params(-1,-2,10));
+                }
+            } else if (index==2) {
+                int n=0; double km=0, max=0; long duration=0;
+                for (org.json.JSONObject o:sessions.list()) if(o.has("end")) {
+                    n++; km+=o.optDouble("distanceKm",0); duration+=o.optLong("durationMs");
+                    max=Math.max(max,o.optDouble("maxSpeedKmh",0));
+                }
+                LinearLayout card=dashboard.panel();
+                card.addView(dashboard.label("Totale attività",16,Dashboard.MUTED));
+                card.addView(dashboard.label(String.valueOf(n),36,Dashboard.ACCENT));
+                card.addView(dashboard.label(String.format(Locale.ITALY,"Distanza totale: %.2f km\\nTempo attivo: %d h %02d min\\nRecord velocità: %.1f km/h",km,duration/3600000,duration/60000%60,max),18,Dashboard.TEXT));
+                content.addView(card,dashboard.params(-1,-2,14));
+                content.addView(dashboard.label("Statistiche delle uscite concluse salvate sul telefono.",14,Dashboard.MUTED));
+            } else {
+                content.addView(dashboard.label("Connessione Bluetooth",20,Dashboard.TEXT));
+                content.addView(dashboard.label("La connessione è gestita dalla dashboard.",15,Dashboard.MUTED));
+                Button open=dashboard.button("Vai alla dashboard",true);
+                open.setOnClickListener(v -> showPage(0)); content.addView(open);
+            }
+            scroll.addView(content);
+        }
+        scroll.scrollTo(0,0);
     }
 
     private void requestConnection() {
