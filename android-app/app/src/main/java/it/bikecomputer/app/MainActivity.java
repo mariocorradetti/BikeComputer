@@ -43,12 +43,15 @@ public class MainActivity extends Activity {
     private boolean archiveReady;
     private Button syncButton;
     private TextView syncStatus;
+    private ProgressBar syncProgress;
+    private int archivePercent; private String archiveMessage="";
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         sessions = new SessionStore(this);
         rideSync = new RideSync(sessions, new RideSync.Listener() {
-            public void status(String message) { status.setText(message); if(syncStatus!=null) syncStatus.setText(message); }
+            public void status(String message) { archiveMessage=message; status.setText(message); if(syncStatus!=null) syncStatus.setText(message); }
+            public void progress(int percent) { archivePercent=percent; if(syncProgress!=null) syncProgress.setProgress(percent); }
             public void finished() { if (page == 1) showPage(1); }
         });
         dashboard = new Dashboard(this);
@@ -136,11 +139,35 @@ public class MainActivity extends Activity {
                     BluetoothGattService svc=gatt.getService(SERVICE);
                     BluetoothGattCharacteristic cmd=svc==null?null:svc.getCharacteristic(RideSync.COMMAND);
                     if (cmd==null) return;
-                    syncButton.setEnabled(false); rideSync.start(gatt,cmd);
+                    syncButton.setEnabled(false); rideSync.start(gatt,cmd); showPage(1);
                 });
                 content.addView(syncButton);
-                syncStatus=dashboard.label(archiveReady ? "Archivio BLE pronto" : "Archivio BLE non connesso",14,Dashboard.MUTED);
+                syncProgress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+                syncProgress.setMax(100); syncProgress.setProgress(archivePercent);
+                syncProgress.setVisibility(rideSync.busy()?android.view.View.VISIBLE:android.view.View.GONE);
+                content.addView(syncProgress,dashboard.params(-1,-2,6));
+                syncStatus=dashboard.label(rideSync.busy()?archiveMessage:(archiveMessage.isEmpty()?(archiveReady ? "Archivio BLE pronto" : "Archivio BLE non connesso"):archiveMessage),14,Dashboard.MUTED);
                 content.addView(syncStatus);
+                Button clear=dashboard.button("Pulisci uscite su BikeComputer",false);
+                clear.setEnabled(!rideSync.busy());
+                clear.setOnClickListener(v -> {
+                    if (gatt==null || !archiveReady) {
+                        new android.app.AlertDialog.Builder(this).setTitle("BikeComputer non connesso")
+                            .setMessage("Connetti il dispositivo dalla dashboard prima di pulire l'archivio.")
+                            .setPositiveButton("OK",null).show(); return;
+                    }
+                    if (rideSync.busy()) return;
+                    new android.app.AlertDialog.Builder(this).setTitle("Pulisci archivio ESP32")
+                        .setMessage("Eliminare definitivamente tutte le uscite concluse sul BikeComputer? Le uscite non sincronizzate andranno perse. Lo storico sul telefono e l'uscita in corso non verranno eliminati.")
+                        .setNegativeButton("Annulla",null)
+                        .setPositiveButton("Elimina sul dispositivo",(d,w)->{
+                            BluetoothGattService svc=gatt==null?null:gatt.getService(SERVICE);
+                            BluetoothGattCharacteristic cmd=svc==null?null:svc.getCharacteristic(RideSync.COMMAND);
+                            if (cmd==null || !archiveReady || rideSync.busy()) return;
+                            rideSync.deleteAll(gatt,cmd); showPage(1);
+                        }).show();
+                });
+                content.addView(clear);
                 content.addView(dashboard.label("Connetti il dispositivo dalla dashboard. Le uscite vengono rimosse dal dispositivo solo dopo verifica e salvataggio.",13,Dashboard.MUTED));
                 Button open=dashboard.button("Apri storico uscite",true);
                 open.setOnClickListener(v -> showHistory()); content.addView(open);
