@@ -94,6 +94,18 @@ public final class SessionStore {
         current.put("end", System.currentTimeMillis());
         save(); current = null; paused = false;
     }
+    // Elimina una sessione conclusa; non cancella mai quella in corso.
+    public void delete(String id) throws IOException {
+        if (id == null || !id.matches("[0-9a-fA-F-]{36}")) throw new IOException("ID non valido");
+        if (current != null && id.equals(current.optString("id")))
+            throw new IOException("Sessione ancora in corso");
+        AtomicFile file = new AtomicFile(new File(dir, id + ".json"));
+        file.delete();
+        if (new File(dir, id + ".json").exists()) throw new IOException("Cancellazione non riuscita");
+    }
+    public void deleteFinished() throws IOException {
+        for (JSONObject o : list()) if (o.has("end")) delete(o.optString("id"));
+    }
     public java.util.List<JSONObject> list() {
         java.util.List<JSONObject> result = new java.util.ArrayList<>();
         File[] files = dir.listFiles((d, n) -> n.endsWith(".json"));
