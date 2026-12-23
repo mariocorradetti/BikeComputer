@@ -73,7 +73,7 @@ void updateEnvironmentSensor()
         return;
     }
     for (int i = 0; i < 12; ++i) raw[i] = Wire.read();
-    Serial.printf("[ENV RAW] status=%02X ctrl_meas=%02X config=%02X ADC P=%02X%02X%02X T=%02X%02X%02X\\n",
+    Serial.printf("[ENV RAW] status=%02X ctrl_meas=%02X config=%02X ADC P=%02X%02X%02X T=%02X%02X%02X\n",
                   raw[0], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], raw[8], raw[9]);
     float temperature = sensor == Sensor::BMP280 ? bmp.readTemperature() : bme.readTemperature();
     float pressure = (sensor == Sensor::BMP280 ? bmp.readPressure() : bme.readPressure()) / 100.0f;
