@@ -308,12 +308,6 @@ void drawSettings()
         1, GRAY_COLOR
     );
 
-    char ref[32];
-    snprintf(ref, sizeof(ref), "QNH %.2f hPa", seaLevelPressure);
-    drawCenteredText(ref, 120, 110, 2, GREEN_COLOR);
-    drawButton(25, 130, 85, 30, "-1", CYAN_COLOR);
-    drawButton(130, 130, 85, 30, "+1", CYAN_COLOR);
-    drawCenteredText("Sea-level pressure", 120, 150, 1, GRAY_COLOR);
 
     drawButton(
         25, 165, 190, 40,
