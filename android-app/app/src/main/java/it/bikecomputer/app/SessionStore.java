@@ -141,6 +141,57 @@ public final class SessionStore {
     public void deleteFinished() throws IOException {
         for (JSONObject o : list()) if (o.has("end")) delete(o.optString("id"));
     }
+    // Importazione idempotente: l'identita deriva dal contenuto verificato.
+    // Nessuna modifica alla sessione eventualmente in corso.
+    public void importRide(String key, String csv) throws Exception {
+        String id = java.util.UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+        File target = new File(dir, id + ".json");
+        if (target.exists()) return;
+        String[] lines = csv.split("\\r?\\n");
+        if (lines.length < 2 || !lines[0].equals("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct"))
+            throw new IOException("CSV non valido o senza campioni");
+        JSONArray samples = new JSONArray();
+        long duration = 0, previous = -1;
+        double max = 0, sum = 0, km = 0, firstKm = 0;
+        for (int i=1;i<lines.length;i++) {
+            if (lines[i].trim().isEmpty()) continue;
+            String[] v = lines[i].split(",", -1);
+            if (v.length != 8) throw new IOException("Riga CSV incompleta");
+            long t = Long.parseLong(v[0]);
+            double speed = number(v[1]), odo = number(v[2]);
+            if (t < previous || t < 0) throw new IOException("Tempo CSV non valido");
+            if (samples.length()==0) firstKm=odo;
+            km=Math.max(km,odo-firstKm); duration=t; previous=t;
+            JSONObject s = new JSONObject();
+            s.put("elapsedMs",t); s.put("speedKmh",speed); s.put("distanceKm",km);
+            s.put("altitudeM",number(v[3])); s.put("gradePct",number(v[4]));
+            if (!v[5].isEmpty()) s.put("temperatureC",number(v[5]));
+            if (!v[6].isEmpty()) s.put("pressureHpa",number(v[6]));
+            if (!v[7].isEmpty()) s.put("humidityPct",number(v[7]));
+            samples.put(s); max=Math.max(max,speed); sum+=speed;
+        }
+        if (samples.length()==0) throw new IOException("Nessun campione");
+        // Il dispositivo non dispone ancora di un timestamp assoluto affidabile.
+        long end=System.currentTimeMillis();
+        JSONObject o=new JSONObject();
+        o.put("id",id); o.put("name","BikeComputer " + key.split(":")[0]);
+        o.put("start",end-duration); o.put("end",end); o.put("durationMs",duration);
+        o.put("distanceKm",km); o.put("maxSpeedKmh",max);
+        o.put("averageSpeedKmh",sum/samples.length()); o.put("samples",samples);
+        o.put("source","BikeComputer"); o.put("dateEstimated",true);
+        AtomicFile file=new AtomicFile(target); FileOutputStream out=null;
+        try {
+            out=file.startWrite(); out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
+        } catch (Exception e) { if(out!=null) file.failWrite(out); throw e; }
+    }
+    private static double number(String value) throws IOException {
+        try {
+            double n=Double.parseDouble(value);
+            if (!Double.isFinite(n)) throw new NumberFormatException();
+            return n;
+        } catch (NumberFormatException e) { throw new IOException("Valore CSV non valido",e); }
+    }
     public java.util.List<JSONObject> list() {
         java.util.List<JSONObject> result = new java.util.ArrayList<>();
         File[] files = dir.listFiles((d, n) -> n.endsWith(".json"));
