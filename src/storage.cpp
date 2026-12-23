@@ -74,8 +74,8 @@ static void recoverSessions() {
     for (size_t i = 0; i < count; ++i) {
         String target = pending[i].substring(0, pending[i].length() - 5) + "_recovered.csv";
         if (!activeFS->exists(target) && activeFS->rename(pending[i], target))
-            Serial.printf("[RIDE] Recovered %s\\n", target.c_str());
-        else Serial.printf("[RIDE] Recovery failed: %s\\n", pending[i].c_str());
+            Serial.printf("[RIDE] Recovered %s\n", target.c_str());
+        else Serial.printf("[RIDE] Recovery failed: %s\n", pending[i].c_str());
     }
 }
 
@@ -131,7 +131,7 @@ static bool openSession() {
         }
         logFile.flush();
         samplesSinceFlush = 0;
-        Serial.printf("[RIDE] Recording %s on %s\\n", path, storageName());
+        Serial.printf("[RIDE] Recording %s on %s\n", path, storageName());
         return true;
     }
     return false;
@@ -142,8 +142,8 @@ static void finishSession() {
     if (activeFS && sessionPath.length()) {
         String target = sessionPath.substring(0, sessionPath.length() - 5) + ".csv";
         if (!activeFS->exists(target) && activeFS->rename(sessionPath, target))
-            Serial.printf("[RIDE] Saved %s\\n", target.c_str());
-        else Serial.printf("[RIDE] Could not finalize %s\\n", sessionPath.c_str());
+            Serial.printf("[RIDE] Saved %s\n", target.c_str());
+        else Serial.printf("[RIDE] Could not finalize %s\n", sessionPath.c_str());
     }
     sessionPath = "";
     samplesSinceFlush = 0;
@@ -167,7 +167,7 @@ void updateStorage() {
         sessionFailed = false;
         if (sessionPath.length() && activeFS) {
             logFile = activeFS->open(sessionPath, FILE_APPEND);
-            if (logFile) Serial.printf("[RIDE] Resumed %s\\n", sessionPath.c_str());
+            if (logFile) Serial.printf("[RIDE] Resumed %s\n", sessionPath.c_str());
         } else if (!openSession()) sessionFailed = true;
         if (!logFile || sessionFailed) {
             sessionFailed = true;
