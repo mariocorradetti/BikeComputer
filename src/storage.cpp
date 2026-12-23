@@ -53,7 +53,21 @@ void reportStorage() {
 void initStorage() {
     // Never auto-format: existing files must not be erased on mount failure.
     flashReady = LittleFS.begin(false);
-    if (!flashReady) Serial.println("[STORAGE] LittleFS mount failed; no automatic format");
+    if (!flashReady) {
+        Serial.println("[STORAGE] LittleFS mount failed");
+#if defined(BIKE_INIT_LITTLEFS) && BIKE_INIT_LITTLEFS == 1
+        // Explicit one-time maintenance build. Formatting erases all files.
+        Serial.println("[STORAGE] Explicit format requested: erasing LittleFS");
+        if (LittleFS.format()) {
+            flashReady = LittleFS.begin(false);
+            Serial.println(flashReady ? "[STORAGE] LittleFS formatted and mounted" : "[STORAGE] Mount after format failed");
+        } else {
+            Serial.println("[STORAGE] LittleFS format failed");
+        }
+#else
+        Serial.println("[STORAGE] No automatic format; enable BIKE_INIT_LITTLEFS=1 for explicit initialization");
+#endif
+    }
 #if BIKE_SD_CS >= 0
     // SPI is already initialized for the display. CS must be a free GPIO.
     sdReady = SD.begin(BIKE_SD_CS, SPI, 10000000) && SD.cardType() != CARD_NONE;
