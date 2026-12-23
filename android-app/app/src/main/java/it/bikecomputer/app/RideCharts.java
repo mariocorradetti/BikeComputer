@@ -8,6 +8,8 @@ import android.app.AlertDialog;
 import org.json.*;
 import java.util.Locale;
 
+// Grafici locali Android: una serie per variabile, asse X = tempo attivo.
+// Le chiavi corrispondono ai campioni JSON salvati da SessionStore.
 public final class RideCharts {
     private static final String[] KEYS = {"speedKmh","distanceKm","altitudeM","gradePct","temperatureC","pressureHpa","humidityPct","ascentM"};
     private static final String[] NAMES = {"Velocità (km/h)","Distanza (km)","Quota (m)","Pendenza (%)","Temperatura (°C)","Pressione (hPa)","Umidità (%)","Dislivello positivo (m)"};
