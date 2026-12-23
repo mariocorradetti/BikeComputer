@@ -119,9 +119,20 @@ public class MainActivity extends Activity {
             if (index==1) {
                 content.addView(dashboard.label("Archivio locale delle attività",15,Dashboard.MUTED));
                 syncButton=dashboard.button(rideSync.busy() ? "Sincronizzazione in corso…" : "Sincronizza BikeComputer",true);
-                syncButton.setEnabled(archiveReady && !rideSync.busy());
+                syncButton.setEnabled(!rideSync.busy());
                 syncButton.setOnClickListener(v -> {
-                    if (gatt==null || !archiveReady || rideSync.busy()) return;
+                    if (rideSync.busy()) return;
+                    if (gatt==null) {
+                        new android.app.AlertDialog.Builder(this).setTitle("BikeComputer non connesso")
+                            .setMessage("Apri Dashboard e connetti il ciclocomputer via Bluetooth, poi torna in Uscite.")
+                            .setPositiveButton("Vai alla dashboard",(d,w)->showPage(0))
+                            .setNegativeButton("Chiudi",null).show(); return;
+                    }
+                    if (!archiveReady) {
+                        new android.app.AlertDialog.Builder(this).setTitle("Archivio BLE non disponibile")
+                            .setMessage("Verifica che il firmware del BikeComputer sia aggiornato alla versione con sincronizzazione. Disconnetti e riconnetti il dispositivo. Se il problema persiste, serve il log seriale del ciclocomputer.")
+                            .setPositiveButton("OK",null).show(); return;
+                    }
                     BluetoothGattService svc=gatt.getService(SERVICE);
                     BluetoothGattCharacteristic cmd=svc==null?null:svc.getCharacteristic(RideSync.COMMAND);
                     if (cmd==null) return;
@@ -413,7 +424,7 @@ public class MainActivity extends Activity {
     private void pauseOnDisconnect() {
         archiveReady=false;
         if(rideSync!=null) rideSync.cancel();
-        if(page==1 && syncButton!=null) syncButton.setEnabled(false);
+        if(page==1 && syncButton!=null) syncButton.setEnabled(true);
         receivedState = false; lastRideTime = -1;
         envTime = 0; envTemp = envPressure = envHumidity = envAscent = Float.NaN;
         if (dashboard != null) dashboard.clear();
