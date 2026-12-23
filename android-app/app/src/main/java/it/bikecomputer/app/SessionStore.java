@@ -100,6 +100,31 @@ public final class SessionStore {
         save(); current = null; paused = false;
     }
     // Elimina una sessione conclusa; non cancella mai quella in corso.
+    public void rename(String id, String name) throws Exception {
+        if (id == null || !id.matches("[0-9a-fA-F-]{36}")) throw new IOException("ID non valido");
+        if (current != null && id.equals(current.optString("id"))) throw new IOException("Sessione ancora in corso");
+        name = name == null ? "" : name.trim();
+        if (name.length() > 80) throw new IOException("Nome troppo lungo");
+        AtomicFile file = new AtomicFile(new File(dir, id + ".json"));
+        JSONObject o;
+        try (FileInputStream in = file.openRead()) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) != -1) bytes.write(buf, 0, n);
+            o = new JSONObject(bytes.toString("UTF-8"));
+        }
+        if (!o.has("end")) throw new IOException("Sessione non terminata");
+        if (name.isEmpty()) o.remove("name"); else o.put("name", name);
+        FileOutputStream out = null;
+        try {
+            out = file.startWrite();
+            out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
+        } catch (Exception e) {
+            if (out != null) file.failWrite(out);
+            throw e;
+        }
+    }
     public void delete(String id) throws IOException {
         if (id == null || !id.matches("[0-9a-fA-F-]{36}")) throw new IOException("ID non valido");
         if (current != null && id.equals(current.optString("id")))
