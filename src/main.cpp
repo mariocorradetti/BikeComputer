@@ -2,6 +2,9 @@
 #include "power_manager.h"
 #include "ble_telemetry.h"
 
+void initEnvironmentSensor();
+void updateEnvironmentSensor();
+
 // Punto di ingresso Arduino: inizializzazione e ciclo principale.
 void setup()
 {
@@ -21,6 +24,7 @@ void setup()
     tft.setRotation(0);
 
     Wire.begin(TOUCH_SDA, TOUCH_SCL);
+    initEnvironmentSensor();
 
     pinMode(TOUCH_RST, OUTPUT);
 
@@ -80,6 +84,7 @@ void loop()
 
     updateSimulation();
     updateBleTelemetry();
+    updateEnvironmentSensor();
     updatePowerManager();
 
     delay(20);
