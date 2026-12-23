@@ -131,9 +131,18 @@ public class MainActivity extends Activity {
                 LinearLayout card=dashboard.panel();
                 card.addView(dashboard.label("Totale attività",16,Dashboard.MUTED));
                 card.addView(dashboard.label(String.valueOf(n),36,Dashboard.ACCENT));
-                card.addView(dashboard.label(String.format(Locale.ITALY,"Distanza totale: %.2f km\\nTempo attivo: %d h %02d min\\nRecord velocità: %.1f km/h",km,duration/3600000,duration/60000%60,max),18,Dashboard.TEXT));
+                card.addView(dashboard.label(String.format(Locale.ITALY,"Distanza totale: %.2f km\nTempo attivo: %d h %02d min\nRecord velocità: %.1f km/h",km,duration/3600000,duration/60000%60,max),18,Dashboard.TEXT));
                 content.addView(card,dashboard.params(-1,-2,14));
                 content.addView(dashboard.label("Statistiche delle uscite concluse salvate sul telefono.",14,Dashboard.MUTED));
+                java.util.Calendar week=java.util.Calendar.getInstance();
+                week.set(java.util.Calendar.DAY_OF_WEEK,week.getFirstDayOfWeek());
+                week.set(java.util.Calendar.HOUR_OF_DAY,0); week.set(java.util.Calendar.MINUTE,0);
+                week.set(java.util.Calendar.SECOND,0); week.set(java.util.Calendar.MILLISECOND,0);
+                java.util.Calendar month=java.util.Calendar.getInstance();
+                month.set(java.util.Calendar.DAY_OF_MONTH,1); month.set(java.util.Calendar.HOUR_OF_DAY,0);
+                month.set(java.util.Calendar.MINUTE,0); month.set(java.util.Calendar.SECOND,0); month.set(java.util.Calendar.MILLISECOND,0);
+                addPeriod(content,"Questa settimana",week.getTimeInMillis());
+                addPeriod(content,"Questo mese",month.getTimeInMillis());
             } else {
                 content.addView(dashboard.label("Connessione Bluetooth",20,Dashboard.TEXT));
                 content.addView(dashboard.label("La connessione è gestita dalla dashboard.",15,Dashboard.MUTED));
@@ -143,6 +152,18 @@ public class MainActivity extends Activity {
             scroll.addView(content);
         }
         scroll.scrollTo(0,0);
+    }
+
+    private void addPeriod(LinearLayout content,String title,long since) {
+        int count=0; double km=0; long duration=0;
+        for(org.json.JSONObject o:sessions.list()) if(o.has("end") && o.optLong("start")>=since) {
+            count++; km+=o.optDouble("distanceKm",0); duration+=o.optLong("durationMs");
+        }
+        LinearLayout card=dashboard.panel();
+        card.addView(dashboard.label(title,18,Dashboard.TEXT));
+        card.addView(dashboard.label(String.format(Locale.ITALY,"%.2f km",km),28,Dashboard.ACCENT));
+        card.addView(dashboard.label(String.format(Locale.ITALY,"%d uscite • %d h %02d min",count,duration/3600000,duration/60000%60),14,Dashboard.MUTED));
+        content.addView(card,dashboard.params(-1,-2,10));
     }
 
     private void requestConnection() {
