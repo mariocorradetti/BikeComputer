@@ -30,7 +30,7 @@ void initBleTelemetry() {
         Serial.println("Errore creazione server BLE");
         return;
     }
-    BLEService service = server.createService(SERVICE_UUID);
+    BLEService service = server.createService(SERVICE_UUID, 32);
     if (!service) {
         Serial.println("Errore creazione servizio BLE");
         return;
