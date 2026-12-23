@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
         java.text.DateFormat fmt = java.text.DateFormat.getDateTimeInstance();
         for (int i = 0; i < list.size(); i++) {
             org.json.JSONObject o = list.get(i);
-            labels[i] = fmt.format(new java.util.Date(o.optLong("start"))) +
+            labels[i] = (o.optString("name", "").isEmpty() ? fmt.format(new java.util.Date(o.optLong("start"))) : o.optString("name")) +
                 String.format(Locale.ITALY, " - %.2f km", o.optDouble("distanceKm"));
         }
         new android.app.AlertDialog.Builder(this).setTitle("Storico uscite").setItems(labels, (d, i) -> {
@@ -262,11 +262,28 @@ public class MainActivity extends Activity {
             android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this)
                 .setTitle(labels[i]).setMessage(detail).setPositiveButton("OK", null);
             dialog.setNegativeButton("Grafici", (dd, which) -> RideCharts.show(this, o));
-            if (o.has("end")) dialog.setNeutralButton("Elimina", (dd, which) ->
-                confirmDelete(o.optString("id")));
+            if (o.has("end")) {
+                dialog.setNeutralButton("Elimina", (dd, which) -> confirmDelete(o.optString("id")));
+                dialog.setPositiveButton("Rinomina", (dd, which) -> renameActivity(o));
+            }
             dialog.show();
         }).setNeutralButton("Elimina storico", (d, which) -> confirmDelete(null))
           .setNegativeButton("Chiudi", null).show();
+    }
+
+    private void renameActivity(org.json.JSONObject o) {
+        android.widget.EditText name = new android.widget.EditText(this);
+        name.setSingleLine(true);
+        name.setHint("Nome attività");
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        name.setText(o.optString("name", ""));
+        name.setSelection(name.length());
+        new android.app.AlertDialog.Builder(this).setTitle("Rinomina attività")
+            .setView(name).setNegativeButton("Annulla", null)
+            .setPositiveButton("Salva", (d, which) -> {
+                try { sessions.rename(o.optString("id"), name.getText().toString()); showHistory(); }
+                catch (Exception e) { storageError(e); }
+            }).show();
     }
 
     private void confirmDelete(String id) {
