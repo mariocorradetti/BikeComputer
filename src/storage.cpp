@@ -205,3 +205,80 @@ void drawStorageInfo() {
     tft.setCursor(12, 142);
     tft.printf("Storage: %s", storageName());
 }
+
+// Archivio BLE: nomi semplici, nessun accesso a .part o percorsi arbitrari.
+static bool ridePath(const char* name, String& path) {
+    if (!name || strlen(name) >= 48) return false;
+    String n(name);
+    if (!n.startsWith("ride_") || !n.endsWith(".csv")) return false;
+    for (unsigned i = 5; i < 9; ++i)
+        if (i >= n.length() || n[i] < '0' || n[i] > '9') return false;
+    if (n.length() != 13 && n != n.substring(0, 9) + "_recovered.csv") return false;
+    path = String("/rides/") + n;
+    return true;
+}
+
+bool getRideFileInfo(const char* name, RideFileInfo& info) {
+    String path;
+    if (!activeFS || !ridePath(name, path)) return false;
+    File f = activeFS->open(path, FILE_READ);
+    if (!f || f.isDirectory()) return false;
+    uint32_t crc = 0xffffffffUL;
+    uint32_t size = f.size();
+    uint8_t buf[256];
+    while (f.available()) {
+        size_t n = f.read(buf, sizeof(buf));
+        if (!n) { f.close(); return false; }
+        for (size_t i = 0; i < n; ++i) {
+            crc ^= buf[i];
+            for (int j = 0; j < 8; ++j)
+                crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320UL : 0);
+        }
+    }
+    f.close();
+    strlcpy(info.name, name, sizeof(info.name));
+    info.size = size;
+    info.crc32 = crc ^ 0xffffffffUL;
+    return true;
+}
+
+bool listRideFile(unsigned index, RideFileInfo& info) {
+    if (!activeFS) return false;
+    File dir = activeFS->open("/rides");
+    if (!dir || !dir.isDirectory()) return false;
+    unsigned current = 0;
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+        String name = f.name();
+        bool regular = !f.isDirectory();
+        f.close();
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) name = name.substring(slash + 1);
+        String path;
+        if (regular && ridePath(name.c_str(), path) && current++ == index) {
+            dir.close();
+            return getRideFileInfo(name.c_str(), info);
+        }
+    }
+    dir.close();
+    return false;
+}
+
+size_t readRideFile(const char* name, uint32_t offset, uint8_t* data, size_t length) {
+    String path;
+    if (!activeFS || !data || !ridePath(name, path)) return 0;
+    File f = activeFS->open(path, FILE_READ);
+    if (!f || f.isDirectory() || offset > f.size() || !f.seek(offset)) return 0;
+    size_t n = f.read(data, length);
+    f.close();
+    return n;
+}
+
+bool acknowledgeRideFile(const char* name, uint32_t size, uint32_t crc32) {
+    RideFileInfo info;
+    String path;
+    if (!getRideFileInfo(name, info) || info.size != size || info.crc32 != crc32 ||
+        !ridePath(name, path)) return false;
+    bool ok = activeFS->remove(path);
+    Serial.printf("[RIDE] Verified archive deletion %s: %s\n", name, ok ? "OK" : "failed");
+    return ok;
+}
