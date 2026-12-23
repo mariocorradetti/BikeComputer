@@ -1,48 +1,128 @@
 #pragma once
 #include <Arduino.h>
+#include <LittleFS.h>
+#include <math.h>
 
-// FNK0104B: UART connector, ESP32-side signal names.
-// USB CDC remains the debug console (ARDUINO_USB_CDC_ON_BOOT=1).
 namespace BikeGps {
 static HardwareSerial uart(0);
-static constexpr int RX_PIN = 44;
-static constexpr int TX_PIN = 43;
+static constexpr int RX_PIN = 44, TX_PIN = 43;
 static constexpr uint32_t BAUD = 9600;
-static uint32_t bytes = 0, lines = 0, lastReport = 0, lastByte = 0;
-static char line[160];
-static size_t used = 0;
-static bool collecting = false;
+static uint32_t bytes=0, lines=0, lastReport=0, lastByte=0;
+static char line[160], command[40];
+static size_t used=0, cmdUsed=0;
+static bool collecting=false, recording=false, fsOK=false;
+static File logFile;
+static uint32_t started=0, lastSample=0;
+static int satellites=-1, fixQuality=-1;
+static float hdop=NAN, lat=NAN, lon=NAN, altitude=NAN;
+static const char* const path="/gps_diagnostic.csv";
+static constexpr uint32_t maxBytes=128*1024;
 
 inline void begin() {
     uart.begin(BAUD, SERIAL_8N1, RX_PIN, TX_PIN);
-    Serial.println("[GPS] UART0: RX=44 TX=43, 9600 baud; USB CDC debug");
+    fsOK=LittleFS.totalBytes()>0;
+    Serial.println("[GPS] UART0 RX44 TX43 9600; USB CDC debug");
+    Serial.println("[GPS] Commands: GPS_START GPS_STOP GPS_LOG GPS_CLEAR");
 }
-
+inline void stopLog() {
+    if(logFile) { logFile.flush(); logFile.close(); }
+    recording=false;
+}
+inline void handleCommand(const char* cmd) {
+    if(!strcmp(cmd,"GPS_START")) {
+        if(recording) { Serial.println("[GPS] Already recording"); return; }
+        if(!fsOK) { Serial.println("[GPS] LittleFS unavailable"); return; }
+        if(LittleFS.exists(path)) { Serial.println("[GPS] Existing log: GPS_LOG or GPS_CLEAR first"); return; }
+        logFile=LittleFS.open(path,FILE_WRITE);
+        if(!logFile) { Serial.println("[GPS] Cannot open log"); return; }
+        logFile.println("elapsed_ms,satellites,fix_quality,hdop,latitude,longitude,altitude_m");
+        logFile.flush(); started=millis(); lastSample=started-1000; recording=true;
+        Serial.println("[GPS] Recording started");
+    } else if(!strcmp(cmd,"GPS_STOP")) {
+        stopLog(); Serial.println("[GPS] Recording stopped");
+    } else if(!strcmp(cmd,"GPS_LOG")) {
+        if(recording) { Serial.println("[GPS] Stop recording first"); return; }
+        if(!fsOK) { Serial.println("[GPS] LittleFS unavailable"); return; }
+        File f=LittleFS.open(path,FILE_READ);
+        if(!f) { Serial.println("[GPS] No log"); return; }
+        Serial.println("[GPS LOG BEGIN]");
+        while(f.available()) { uint8_t b[128]; size_t n=f.read(b,sizeof(b)); if(!n) break; Serial.write(b,n); }
+        f.close(); Serial.println("[GPS LOG END]");
+    } else if(!strcmp(cmd,"GPS_CLEAR")) {
+        if(recording) { Serial.println("[GPS] Stop recording first"); return; }
+        Serial.println(fsOK && LittleFS.remove(path) ? "[GPS] Log deleted" : "[GPS] No log deleted");
+    } else Serial.println("[GPS] Unknown command");
+}
+inline void commands() {
+    for(int n=0;n<64 && Serial.available();++n) {
+        char c=(char)Serial.read();
+        if(c=='\r' || c=='\n') {
+            if(cmdUsed) { command[cmdUsed]=0; handleCommand(command); cmdUsed=0; }
+        } else if(cmdUsed<sizeof(command)-1) command[cmdUsed++]=c;
+        else cmdUsed=0;
+    }
+}
+// GGA fields: time, latitude, N/S, longitude, E/W, fix, satellites, HDOP, altitude.
+// Empty fields remain invalid; never present a stale position as a valid fix.
+inline float coordinate(const char* s, const char* hemisphere) {
+    if(!s || !*s || !hemisphere || !*hemisphere) return NAN;
+    float v=atof(s); int degrees=(int)(v/100);
+    float result=degrees+(v-degrees*100)/60;
+    if(*hemisphere=='S'||*hemisphere=='W') result=-result;
+    return result;
+}
+inline void parseGga(const char* src) {
+    if(strncmp(src,"$GPGGA,",7) && strncmp(src,"$GNGGA,",7)) return;
+    char copy[160]; strlcpy(copy,src,sizeof(copy));
+    char* fields[11]={}; int count=0; char* p=copy;
+    while(count<11 && p) { fields[count++]=p; char* comma=strchr(p,','); if(comma) { *comma=0; p=comma+1; } else p=nullptr; }
+    if(count<10) return;
+    fixQuality=*fields[6]?atoi(fields[6]):-1;
+    satellites=*fields[7]?atoi(fields[7]):-1;
+    hdop=*fields[8]?atof(fields[8]):NAN;
+    lat=lon=altitude=NAN;
+    if(fixQuality>0) {
+        lat=coordinate(fields[2],fields[3]); lon=coordinate(fields[4],fields[5]);
+        altitude=*fields[9]?atof(fields[9]):NAN;
+    }
+}
 inline void update() {
-    // Limit work per loop so the display and BLE remain responsive.
-    for (int n = 0; n < 256 && uart.available(); ++n) {
-        char c = (char)uart.read();
-        ++bytes;
-        lastByte = millis();
-        if (c == '$') { used = 0; collecting = true; }
-        if (!collecting) continue;
-        if (c == '\n') {
-            line[used] = 0;
-            Serial.print("[GPS NMEA] ");
-            Serial.println(line);
-            ++lines;
-            collecting = false;
-        } else if (c != '\r') {
-            if (used < sizeof(line)-1) line[used++] = c;
-            else { collecting = false; used = 0; }
+    commands();
+    for(int n=0;n<256 && uart.available();++n) {
+        char c=(char)uart.read(); ++bytes; lastByte=millis();
+        if(c=='$') { used=0; collecting=true; }
+        if(!collecting) continue;
+        if(c=='\n') {
+            line[used]=0; parseGga(line);
+            Serial.print("[GPS NMEA] "); Serial.println(line);
+            ++lines; collecting=false;
+        } else if(c!='\r') {
+            if(used<sizeof(line)-1) line[used++]=c;
+            else { collecting=false; used=0; }
         }
     }
-    uint32_t now = millis();
-    if (now - lastReport >= 5000) {
-        lastReport = now;
-        Serial.printf("[GPS] bytes=%lu lines=%lu UART=%s\n",
-            (unsigned long)bytes, (unsigned long)lines,
-            bytes && now-lastByte < 3000 ? "RX attivo" : "nessun dato recente");
+    uint32_t now=millis();
+    if(recording && now-lastSample>=1000) {
+        lastSample=now;
+        if(!lastByte || now-lastByte>3000) { satellites=fixQuality=-1; hdop=lat=lon=altitude=NAN; }
+        logFile.printf("%lu,%d,%d,",(unsigned long)(now-started),satellites,fixQuality);
+        if(isfinite(hdop)) logFile.printf("%.2f",hdop);
+        logFile.print(',');
+        if(isfinite(lat)) logFile.printf("%.7f",lat);
+        logFile.print(',');
+        if(isfinite(lon)) logFile.printf("%.7f",lon);
+        logFile.print(',');
+        if(isfinite(altitude)) logFile.printf("%.2f",altitude);
+        logFile.println(); logFile.flush();
+        if(logFile.getWriteError() || logFile.size()>=maxBytes) {
+            stopLog(); Serial.println("[GPS] Recording stopped: limit or write error");
+        }
+    }
+    if(now-lastReport>=5000) {
+        lastReport=now;
+        Serial.printf("[GPS] bytes=%lu lines=%lu UART=%s sats=%d fix=%d\n",
+            (unsigned long)bytes,(unsigned long)lines,
+            bytes && now-lastByte<3000?"RX attivo":"nessun dato recente",satellites,fixQuality);
     }
 }
 }
