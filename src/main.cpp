@@ -2,6 +2,7 @@
 #include "power_manager.h"
 #include "ble_telemetry.h"
 #include "storage.h"
+#include "gps_diagnostic.h"
 
 void initEnvironmentSensor();
 void updateEnvironmentSensor();
@@ -67,6 +68,7 @@ void setup()
     tft.begin();
     tft.setRotation(0);
     initStorage();
+    BikeGps::begin();
 
     Wire.begin(TOUCH_SDA, TOUCH_SCL);
     initEnvironmentSensor();
@@ -96,6 +98,8 @@ void setup()
 
 void loop()
 {
+    BikeGps::update();
+
     // Diagnostica USB periodica: non dipende dai messaggi di avvio.
     static unsigned long lastDiagnostic = 0;
     unsigned long now = millis();
