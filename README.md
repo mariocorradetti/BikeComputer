@@ -1,2 +1,100 @@
 # BikeComputer
-ESP32-S3 Bike Computer
+
+Ciclocomputer sperimentale basato su ESP32-S3 con display touch e app Android. Il firmware gestisce la dashboard, il sensore ambientale e la telemetria BLE; l'app registra le uscite e ne mostra lo storico e i grafici.
+
+> Questa copertina descrive il prototipo in sviluppo sul branch [`develop`](https://github.com/mariocorradetti/BikeComputer/tree/develop). Il branch predefinito `main` può contenere una versione precedente. Velocità e distanza sono ancora simulate; il GPS non è ancora integrato. La compilazione e il collaudo su hardware vanno verificati dopo ogni modifica.
+
+## Architettura
+
+```mermaid
+flowchart LR
+    BME[BME280 / BMP280] -->|I2C| ESP[ESP32-S3]
+    SIM[Simulazione movimento] --> ESP
+    ESP -->|SPI| TFT[Display touch]
+    TFT -->|Touch I2C| ESP
+    ESP -->|BLE| APP[App Android]
+    APP --> STORE[Archivio locale JSON]
+    STORE --> CHART[Storico e grafici]
+```
+
+## Funzionalità
+
+- Dashboard con velocità, distanza, tempo, quota, pendenza e dati ambientali.
+- Start/pausa e reset della pedalata; schermo di standby con risveglio al tocco.
+- Rilevamento automatico BME280/BMP280 e tentativi di recupero in caso di errore I2C.
+- Temperatura e pressione dal sensore; umidità disponibile solo con BME280.
+- Quota barometrica con riferimento fisso di 1013,25 hPa; nessuna calibrazione manuale nel menu.
+- Pendenza e dislivello positivo stimati dal barometro e dalla distanza.
+- BLE verso l'app Android, con aggiornamento indicativo a 1 Hz.
+- Registrazione locale delle attività, pausa/ripresa, fine, storico, rinomina ed eliminazione delle uscite concluse.
+- Grafici nell'app: velocità, distanza, quota, pendenza, temperatura, pressione, umidità e dislivello positivo, se disponibili.
+
+## Hardware e collegamenti
+
+Configurazione attuale: ESP32-S3, display ILI9341 e touch I2C. I pin sono definiti in [include/bike_computer.h](https://github.com/mariocorradetti/BikeComputer/blob/develop/include/bike_computer.h).
+
+| BME280 / BMP280 | ESP32-S3 |
+|---|---|
+| VIN | 3,3 V (verificare il modulo) |
+| GND | GND |
+| SDA | GPIO 16 |
+| SCL | GPIO 15 |
+
+Il sensore ambientale condivide il bus I2C con il touch. Non collegare alimentazione a 5 V senza aver verificato le specifiche del modulo.
+
+## Struttura del repository
+
+| Percorso | Responsabilità |
+|---|---|
+| `src/main.cpp` | Avvio e ciclo principale |
+| `src/state.cpp` | Stato condiviso del ciclocomputer |
+| `src/ui.cpp` | Disegno delle schermate |
+| `src/touch.cpp` | Lettura touch e comandi |
+| `src/simulation.cpp` | Movimento simulato e reset |
+| `src/environment_sensor.cpp` | Sensore, quota, pendenza e dislivello |
+| `src/ble_telemetry.cpp` | Servizio BLE e pacchetti di telemetria |
+| `src/power_manager.cpp` | Standby e risveglio display |
+| `include/` | Pin, tipi e interfacce dei moduli |
+| `android-app/` | App Android, archivio e grafici |
+| `platformio.ini` | Configurazione firmware e dipendenze |
+
+## Come funziona
+
+1. All'avvio il firmware inizializza display, touch, BLE e sensore ambientale.
+2. Il ciclo principale gestisce i comandi e aggiorna simulazione, sensore e telemetria.
+3. Il sensore viene letto circa ogni secondo. Se non è disponibile, alcuni valori tornano alla simulazione; l'umidità non è disponibile senza BME280.
+4. L'app riceve i dati BLE e registra i campioni durante l'attività. Lo storico e i grafici sono memorizzati sul telefono, non sulla scheda.
+5. Le attività concluse possono essere rinominate dallo storico. Il nome vuoto ripristina la visualizzazione predefinita con data e ora.
+
+## Compilazione e aggiornamento
+
+### Firmware
+
+Installare VS Code con PlatformIO. Aprire la cartella del repository e compilare l'ambiente `esp32-s3-devkitc-1` (oppure eseguire `pio run`). Per caricare sulla scheda usare `pio run -t upload`. Monitor seriale: 115200 baud.
+
+### App Android
+
+Il progetto Android si trova in `android-app/`. Usare il workflow GitHub Actions del repository per generare l'APK. Installare l'APK aggiornato sul telefono e concedere i permessi Bluetooth richiesti da Android.
+
+### Aggiornare il codice locale
+
+```powershell
+git switch develop
+git pull origin develop
+```
+
+## Roadmap
+
+- [x] Dashboard e comandi touch
+- [x] Telemetria BLE e storico Android
+- [x] Sensore ambientale e grafici delle attività
+- [x] Rinomina delle attività concluse
+- [ ] Verifica completa di compilazione e collaudo su scheda
+- [ ] Integrazione GPS (velocità, distanza e posizione reali)
+- [ ] Calibrazione altimetrica dopo integrazione GPS
+- [ ] Valutazione salvataggio su SD e sincronizzazione attività
+- [ ] Eventuale esportazione verso Strava
+
+## Convenzioni di sviluppo
+
+Commentare in italiano lo scopo dei moduli, le unità di misura, le interfacce e le decisioni non ovvie. Aggiornare questo README insieme a ogni nuova funzionalità, distinguendo dati reali, simulati e funzionalità pianificate.
