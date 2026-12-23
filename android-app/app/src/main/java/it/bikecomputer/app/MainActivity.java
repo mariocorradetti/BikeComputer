@@ -19,6 +19,8 @@ public class MainActivity extends Activity {
     // UUID e formato devono coincidere con il firmware.
     private static final UUID SERVICE = UUID.fromString("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID DATA = UUID.fromString("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
+    private static final UUID GPS = UUID.fromString("7e8a0006-6f43-4b9e-9f62-4b696b65434f");
+    private LiveMap liveMap;
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
     private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
     private volatile long envTime;
@@ -54,6 +56,7 @@ public class MainActivity extends Activity {
             public void progress(int percent) { archivePercent=percent; if(syncProgress!=null) syncProgress.setProgress(percent); }
             public void finished() { if (page == 1) showPage(1); }
         });
+        liveMap = new LiveMap(this);
         dashboard = new Dashboard(this);
         status = dashboard.status;
         connect = dashboard.connect;
@@ -99,8 +102,8 @@ public class MainActivity extends Activity {
     private void showPage(int index) {
         page = index;
         navigation.removeAllViews();
-        String[] names = {"Dashboard", "Uscite", "Statistiche", "Impostazioni"};
-        String[] icons = {"◉", "▤", "▥", "⚙"};
+        String[] names = {"Dashboard", "Uscite", "Statistiche", "Impostazioni", "Mappa"};
+        String[] icons = {"◉", "▤", "▥", "⚙", "◎"};
         for (int i=0; i<names.length; i++) {
             final int target=i;
             LinearLayout tab = new LinearLayout(this); tab.setOrientation(1);
@@ -119,7 +122,10 @@ public class MainActivity extends Activity {
             LinearLayout content=new LinearLayout(this); content.setOrientation(1);
             content.setPadding(dashboard.dp(18),dashboard.dp(22),dashboard.dp(18),dashboard.dp(20));
             content.addView(dashboard.label(names[index],32,Dashboard.TEXT));
-            if (index==1) {
+            if (index==4) {
+                content.addView(liveMap.status());
+                content.addView(liveMap.view(), new LinearLayout.LayoutParams(-1,dashboard.dp(440)));
+            } else if (index==1) {
                 content.addView(dashboard.label("Archivio locale delle attività",15,Dashboard.MUTED));
                 syncButton=dashboard.button(rideSync.busy() ? "Sincronizzazione in corso…" : "Sincronizza BikeComputer",true);
                 syncButton.setEnabled(!rideSync.busy());
@@ -304,6 +310,16 @@ public class MainActivity extends Activity {
         if (d != null) { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); g.writeDescriptor(d); }
     }
 
+    private void subscribeGps(BluetoothGatt g) {
+        BluetoothGattService svc=g.getService(SERVICE);
+        BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(GPS);
+        if(c==null || !g.setCharacteristicNotification(c,true)) { subscribeArchive(g); return; }
+        BluetoothGattDescriptor d=c.getDescriptor(CCC);
+        if(d==null) { subscribeArchive(g); return; }
+        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        if(!g.writeDescriptor(d)) subscribeArchive(g);
+    }
+
     private void subscribeArchive(BluetoothGatt g) {
         BluetoothGattService svc=g.getService(SERVICE);
         BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(RideSync.REPLY);
@@ -332,7 +348,7 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
@@ -344,6 +360,12 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> rideSync.received(g,copy)); return;
             }
             if (data == null || data.length != 20) return;
+            if (GPS.equals(c.getUuid())) {
+                ByteBuffer gps=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+                double lat=gps.getDouble(), lon=gps.getDouble(); int flags=gps.getInt();
+                runOnUiThread(() -> { if(g==gatt) liveMap.update((flags&1)!=0,lat,lon,(flags&2)!=0 ? (flags>>>8)&255 : -1, sessions.recording() && !sessions.paused()); });
+                return;
+            }
             if (ENV.equals(c.getUuid())) {
                 ByteBuffer e = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 boolean valid = (e.getInt() & 1) != 0;
@@ -466,6 +488,7 @@ public class MainActivity extends Activity {
 
     private void pauseOnDisconnect() {
         archiveReady=false;
+        liveMap.disconnected();
         if(rideSync!=null) rideSync.cancel();
         if(page==1 && syncButton!=null) syncButton.setEnabled(true);
         receivedState = false; lastRideTime = -1;
