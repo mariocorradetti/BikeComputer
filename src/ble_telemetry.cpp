@@ -46,7 +46,7 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     BLECharacteristic archiveCommand = service.createCharacteristic(
         BLEUUID("7e8a0004-6f43-4b9e-9f62-4b696b65434f"),
-        BLEProperty::Write, BLEPermission::ReadWriteOpen);
+        BLEProperty::Read | BLEProperty::Write, BLEPermission::ReadWriteOpen);
     archiveReply = service.createCharacteristic(
         BLEUUID("7e8a0005-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
