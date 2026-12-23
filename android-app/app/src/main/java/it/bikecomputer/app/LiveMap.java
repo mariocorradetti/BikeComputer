@@ -68,5 +68,7 @@ final class LiveMap {
         String js=valid?String.format(Locale.US,"pos(%.8f,%.8f,%s)",lat,lon,recording?"true":"false"):"lost()";
         map.evaluateJavascript(js,null);
     }
+    void center(){if(ready) map.evaluateJavascript("center()",null);}
+    void clearTrack(){if(ready) map.evaluateJavascript("clearTrack()",null);}
     void disconnected(){valid=false;label.setText("GPS non connesso");render(false);}
 }
