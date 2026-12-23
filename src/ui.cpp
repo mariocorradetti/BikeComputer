@@ -1,6 +1,7 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
 #include "storage.h"
+#include "gps_diagnostic.h"
 
 // Disegno delle schermate e formattazione dei dati.
 void formatTime(char *buffer, size_t size)
@@ -231,6 +232,41 @@ void drawDashboard()
 // MAP SCREEN
 // =======================
 
+void updateGpsMap()
+{
+    static unsigned long last = 0;
+    unsigned long now = millis();
+    if (now - last < 500 && last != 0) return;
+    last = now;
+    tft.fillRect(0, 38, SCREEN_W, 225, BG_COLOR);
+    bool fresh = BikeGps::fresh();
+    bool fix = BikeGps::hasFix();
+    char buf[40];
+    drawCenteredText(fix ? "FIX GPS OK" : (fresh ? "RICERCA SATELLITI" : "GPS: NO DATA"),
+                     120, 45, 2, fix ? GREEN_COLOR : YELLOW_COLOR);
+    drawCenteredText("Satelliti agganciati", 120, 72, 1, GRAY_COLOR);
+    if (fresh && BikeGps::satellites >= 0)
+        snprintf(buf, sizeof(buf), "%d", BikeGps::satellites);
+    else snprintf(buf, sizeof(buf), "--");
+    drawCenteredText(buf, 120, 85, 3, WHITE_COLOR);
+    drawCenteredText("LATITUDINE", 120, 117, 1, GRAY_COLOR);
+    if (fix) snprintf(buf, sizeof(buf), "%.6f", BikeGps::lat);
+    else snprintf(buf, sizeof(buf), "--");
+    drawCenteredText(buf, 120, 130, 2, WHITE_COLOR);
+    drawCenteredText("LONGITUDINE", 120, 156, 1, GRAY_COLOR);
+    if (fix) snprintf(buf, sizeof(buf), "%.6f", BikeGps::lon);
+    else snprintf(buf, sizeof(buf), "--");
+    drawCenteredText(buf, 120, 169, 2, WHITE_COLOR);
+    if (fix && isfinite(BikeGps::altitude))
+        snprintf(buf, sizeof(buf), "ALT %.1f m", BikeGps::altitude);
+    else snprintf(buf, sizeof(buf), "ALT --");
+    drawCenteredText(buf, 120, 200, 1, CYAN_COLOR);
+    if (fresh && isfinite(BikeGps::hdop))
+        snprintf(buf, sizeof(buf), "HDOP %.2f", BikeGps::hdop);
+    else snprintf(buf, sizeof(buf), "HDOP --");
+    drawCenteredText(buf, 120, 218, 1, CYAN_COLOR);
+}
+
 void drawMap()
 {
     tft.fillScreen(BG_COLOR);
@@ -243,39 +279,8 @@ void drawMap()
         "GPS MAP", 120, 9, 2, CYAN_COLOR
     );
 
-    // Placeholder map area
-    tft.drawRect(
-        5, 42, 230, 215, GRAY_COLOR
-    );
-
-    // Grid
-    for (int x = 25; x < 235; x += 25)
-    {
-        tft.drawFastVLine(
-            x, 43, 213, PANEL_COLOR
-        );
-    }
-
-    for (int y = 67; y < 257; y += 25)
-    {
-        tft.drawFastHLine(
-            6, y, 228, PANEL_COLOR
-        );
-    }
-
-    // Simulated position
-    tft.fillCircle(
-        120, 145, 7, CYAN_COLOR
-    );
-
-    tft.drawCircle(
-        120, 145, 12, WHITE_COLOR
-    );
-
-    drawCenteredText(
-        "GPS SIMULATED", 120, 215,
-        1, GRAY_COLOR
-    );
+    // GPS diagnostic page: live values are refreshed in updateGpsMap().
+    updateGpsMap();
 
     drawButton(
         35, 270, 170, 40,
