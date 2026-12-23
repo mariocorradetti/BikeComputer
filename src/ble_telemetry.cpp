@@ -48,8 +48,9 @@ void initBleTelemetry() {
     Serial.println("BLE BikeComputer pronto");
 }
 
-// 20 byte little endian: velocita (km/h), distanza (km), tempo (ms),
+// 20 byte little endian: velocita (km/h), distanza (km), tempo e stato,
 // quota (m), pendenza (%). Tutti float a 32 bit tranne il tempo uint32.
+// Tempo: bit 0..29 = ms, bit 30 = running, bit 31 = reset.
 // Invio a 1 Hz anche quando il display e in standby.
 void updateBleTelemetry() {
     if (!telemetry || telemetry.getSubscribedCount() == 0) return;
@@ -62,7 +63,9 @@ void updateBleTelemetry() {
         uint32_t timeMs;
         float altitude;
         float grade;
-    } packet = {speedKmh, distanceKm, (uint32_t)rideTimeMs, gpsAltitude, slope};
+    } packet = {speedKmh, distanceKm,
+        ((uint32_t)rideTimeMs & 0x3FFFFFFFUL) | (rideRunning ? 0x40000000UL : 0UL) | (rideReset ? 0x80000000UL : 0UL),
+        gpsAltitude, slope};
     static_assert(sizeof(Packet) == 20, "Dimensione pacchetto BLE");
     telemetry.setValue((const uint8_t*)&packet, sizeof(packet));
     telemetry.notify();
