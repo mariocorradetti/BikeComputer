@@ -8,8 +8,8 @@
 bool gpsFresh() { return BikeGps::fresh(); }
 bool gpsHasFix() { return BikeGps::hasFix(); }
 int gpsSatellites() { return BikeGps::satellites; }
-float gpsLatitude() { return BikeGps::lat; }
-float gpsLongitude() { return BikeGps::lon; }
+double gpsLatitude() { return BikeGps::lat; }
+double gpsLongitude() { return BikeGps::lon; }
 float gpsAltitudeValue() { return BikeGps::altitude; }
 float gpsHdop() { return BikeGps::hdop; }
 void updateGpsMap();
