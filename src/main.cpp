@@ -65,6 +65,9 @@ void loop()
     {
         touchWasPressed = pressed;
         updateSimulation();
+        updateEnvironmentSensor();
+        updateBleTelemetry();
+        updatePowerManager();
         delay(20);
         return;
     }
