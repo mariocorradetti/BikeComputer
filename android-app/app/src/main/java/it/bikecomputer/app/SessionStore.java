@@ -59,7 +59,7 @@ public final class SessionStore {
     private long duration() {
         return elapsed + (paused ? 0 : android.os.SystemClock.elapsedRealtime() - activeSince);
     }
-    public void sample(float speed, float odometer, float altitude, float grade) throws Exception {
+    public void sample(float speed, float odometer, float altitude, float grade, float temp, float pressure, float humidity, float ascent) throws Exception {
         if (!recording() || paused || !Float.isFinite(speed) || !Float.isFinite(odometer)
             || !Float.isFinite(altitude) || !Float.isFinite(grade)) return;
         if (!Float.isNaN(lastDistance) && odometer >= lastDistance)
@@ -70,6 +70,10 @@ public final class SessionStore {
         s.put("time", System.currentTimeMillis()); s.put("elapsedMs", duration());
         s.put("speedKmh", speed); s.put("distanceKm", distance);
         s.put("altitudeM", altitude); s.put("gradePct", grade);
+        if (Float.isFinite(temp)) s.put("temperatureC", temp);
+        if (Float.isFinite(pressure)) s.put("pressureHpa", pressure);
+        if (Float.isFinite(humidity)) s.put("humidityPct", humidity);
+        if (Float.isFinite(ascent)) s.put("ascentM", ascent);
         current.getJSONArray("samples").put(s);
         save();
     }
