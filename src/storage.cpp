@@ -18,7 +18,7 @@ const char* storageName() {
     return sdReady ? "SD" : flashReady ? "FLASH" : "NONE";
 }
 
-static void report() {
+void reportStorage() {
     Serial.printf("[MEM] Flash %lu bytes; sketch %lu bytes; free sketch space %lu bytes\n",
         ESP.getFlashChipSize(), ESP.getSketchSize(), ESP.getFreeSketchSpace());
     Serial.printf("[MEM] Heap %lu/%lu free; PSRAM %lu/%lu free\n",
@@ -43,7 +43,7 @@ void initStorage() {
     Serial.println("[SD] Slot not configured (BIKE_SD_CS=-1)");
 #endif
     activeFS = sdReady ? (fs::FS*)&SD : flashReady ? (fs::FS*)&LittleFS : nullptr;
-    report();
+    reportStorage();
 }
 
 static bool openSession() {
