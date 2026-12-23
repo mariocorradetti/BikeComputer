@@ -1,4 +1,18 @@
+<p align="center"><img src="https://raw.githubusercontent.com/mariocorradetti/BikeComputer/main/docs/images/cover.svg" alt="BikeComputer – copertina illustrativa" width="100%"></p>
+
 # BikeComputer
+
+<p align="center">
+  <img src="https://img.shields.io/badge/ESP32--S3-Firmware-blue" alt="ESP32-S3">
+  <img src="https://img.shields.io/badge/Android-App-green" alt="Android">
+  <img src="https://img.shields.io/badge/BLE-Telemetria-blue" alt="BLE">
+  <a href="https://github.com/mariocorradetti/BikeComputer/actions/workflows/android-apk.yml?query=branch%3Adevelop"><img src="https://github.com/mariocorradetti/BikeComputer/actions/workflows/android-apk.yml/badge.svg?branch=develop" alt="Build Android"></a>
+</p>
+
+<p align="center"><a href="https://github.com/mariocorradetti/BikeComputer/releases/latest/download/BikeComputer.apk"><img src="https://img.shields.io/badge/Scarica%20ultima%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Scarica ultima APK"></a></p>
+
+*Copertina illustrativa: non è una foto del prototipo. L'APK di collaudo sarà disponibile dopo la prima build con pubblicazione automatica riuscita.*
+
 
 Ciclocomputer sperimentale basato su ESP32-S3 con display touch e app Android. Il firmware gestisce la dashboard, il sensore ambientale e la telemetria BLE; l'app registra le uscite e ne mostra lo storico e i grafici.
 
