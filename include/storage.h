@@ -12,3 +12,5 @@ void initStorage();
 void updateStorage();
 void drawStorageInfo();
 const char* storageName();
+
+void reportStorage();
