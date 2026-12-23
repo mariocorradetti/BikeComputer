@@ -14,6 +14,8 @@ static bool wasRunning = false;
 static String sessionPath;
 static unsigned long lastSample = 0;
 static uint32_t sequence = 0;
+static unsigned samplesSinceFlush = 0;
+static bool sessionFailed = false;
 
 const char* storageName() {
     return sdReady ? "SD" : flashReady ? "FLASH" : "NONE";
@@ -50,6 +52,33 @@ void reportStorage() {
     Serial.printf("[STORAGE] Active: %s\n", storageName());
 }
 
+// Un file .part e' una sessione non ancora chiusa. Dopo un riavvio
+// conserviamo i campioni gia' scritti, senza riprendere una pedalata da soli.
+static void recoverSessions() {
+    if (!activeFS) return;
+    File dir = activeFS->open("/rides");
+    if (!dir || !dir.isDirectory()) { if (dir) dir.close(); return; }
+    // Raccogliamo i nomi prima di rinominare: non modifichiamo la directory
+    // mentre la stiamo scorrendo.
+    String pending[64];
+    size_t count = 0;
+    for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+        String name = f.name();
+        if (!f.isDirectory() && name.endsWith(".part") && count < 64) {
+            if (!name.startsWith("/")) name = String("/rides/") + name;
+            pending[count++] = name;
+        }
+        f.close();
+    }
+    dir.close();
+    for (size_t i = 0; i < count; ++i) {
+        String target = pending[i].substring(0, pending[i].length() - 5) + "_recovered.csv";
+        if (!activeFS->exists(target) && activeFS->rename(pending[i], target))
+            Serial.printf("[RIDE] Recovered %s\\n", target.c_str());
+        else Serial.printf("[RIDE] Recovery failed: %s\\n", pending[i].c_str());
+    }
+}
+
 void initStorage() {
     // Never auto-format: existing files must not be erased on mount failure.
     flashReady = LittleFS.begin(false);
@@ -76,34 +105,55 @@ void initStorage() {
     Serial.println("[SD] Slot not configured (BIKE_SD_CS=-1)");
 #endif
     activeFS = sdReady ? (fs::FS*)&SD : flashReady ? (fs::FS*)&LittleFS : nullptr;
+    recoverSessions();
     reportPartitions();
     reportStorage();
 }
 
+// Il file rimane .part fino al reset/chiusura esplicita della pedalata.
 static bool openSession() {
     if (!activeFS) return false;
-    // Unique filenames survive reboot; never overwrite existing sessions.
     if (!activeFS->exists("/rides") && !activeFS->mkdir("/rides")) return false;
     for (unsigned i = 0; i < 10000; ++i) {
-        char path[40];
-        snprintf(path, sizeof(path), "/rides/ride_%04u.csv", (unsigned)(sequence++ % 10000));
-        if (activeFS->exists(path)) continue;
+        char base[40], path[40], completed[40], recovered[48];
+        unsigned id = (unsigned)(sequence++ % 10000);
+        snprintf(base, sizeof(base), "/rides/ride_%04u", id);
+        snprintf(path, sizeof(path), "%s.part", base);
+        snprintf(completed, sizeof(completed), "%s.csv", base);
+        snprintf(recovered, sizeof(recovered), "%s_recovered.csv", base);
+        if (activeFS->exists(path) || activeFS->exists(completed) || activeFS->exists(recovered)) continue;
         logFile = activeFS->open(path, FILE_WRITE);
         if (!logFile) return false;
         sessionPath = path;
-        logFile.println("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct");
+        if (!logFile.println("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct")) {
+            logFile.close();
+            return false;
+        }
         logFile.flush();
-        Serial.printf("[STORAGE] Recording %s on %s\n", path, storageName());
+        samplesSinceFlush = 0;
+        Serial.printf("[RIDE] Recording %s on %s\\n", path, storageName());
         return true;
     }
     return false;
 }
 
+static void finishSession() {
+    if (logFile) { logFile.flush(); logFile.close(); }
+    if (activeFS && sessionPath.length()) {
+        String target = sessionPath.substring(0, sessionPath.length() - 5) + ".csv";
+        if (!activeFS->exists(target) && activeFS->rename(sessionPath, target))
+            Serial.printf("[RIDE] Saved %s\\n", target.c_str());
+        else Serial.printf("[RIDE] Could not finalize %s\\n", sessionPath.c_str());
+    }
+    sessionPath = "";
+    samplesSinceFlush = 0;
+    sessionFailed = false;
+}
+
 void updateStorage() {
-    // A paused ride resumes in the same file. A reset starts a new file.
+    // RESET chiude e conserva il file; non cancella le attivita' precedenti.
     if (rideReset) {
-        if (logFile) { logFile.flush(); logFile.close(); }
-        sessionPath = "";
+        if (wasRunning || sessionPath.length()) finishSession();
         wasRunning = false;
         return;
     }
@@ -114,21 +164,32 @@ void updateStorage() {
     }
     if (!wasRunning) {
         wasRunning = true;
-        if (sessionPath.length() && activeFS) logFile = activeFS->open(sessionPath, FILE_APPEND);
-        else openSession();
+        sessionFailed = false;
+        if (sessionPath.length() && activeFS) {
+            logFile = activeFS->open(sessionPath, FILE_APPEND);
+            if (logFile) Serial.printf("[RIDE] Resumed %s\\n", sessionPath.c_str());
+        } else if (!openSession()) sessionFailed = true;
+        if (!logFile || sessionFailed) {
+            sessionFailed = true;
+            Serial.println("[RIDE] Cannot open recording; stop and start to retry");
+        }
         lastSample = millis() - 1000;
     }
-    if (!logFile || millis() - lastSample < 1000) return;
+    if (sessionFailed || !logFile || millis() - lastSample < 1000) return;
     lastSample = millis();
-    logFile.printf("%lu,%.3f,%.5f,%.2f,%.2f,", rideTimeMs, speedKmh, distanceKm, baroAltitude, slope);
+    size_t written = logFile.printf("%lu,%.3f,%.5f,%.2f,%.2f,", rideTimeMs, speedKmh, distanceKm, baroAltitude, slope);
     if (environmentValid) {
-        logFile.printf("%.2f,%.2f,", temperature, pressure);
-        if (isfinite(humidity)) logFile.printf("%.2f", humidity);
-        logFile.println();
-    } else logFile.println(",,");
-    // Flush periodically rather than on every sample.
-    static unsigned samples = 0;
-    if (++samples >= 10) { logFile.flush(); samples = 0; }
+        written += logFile.printf("%.2f,%.2f,", temperature, pressure);
+        if (isfinite(humidity)) written += logFile.printf("%.2f", humidity);
+        written += logFile.println();
+    } else written += logFile.println(",,");
+    if (!written || logFile.getWriteError()) {
+        Serial.println("[RIDE] Write error; recording stopped");
+        logFile.flush(); logFile.close();
+        sessionFailed = true;
+        return;
+    }
+    if (++samplesSinceFlush >= 10) { logFile.flush(); samplesSinceFlush = 0; }
 }
 
 void drawStorageInfo() {
