@@ -1,6 +1,7 @@
 #include "bike_computer.h"
 #include "power_manager.h"
 #include "ble_telemetry.h"
+#include "storage.h"
 
 void initEnvironmentSensor();
 void updateEnvironmentSensor();
@@ -22,6 +23,7 @@ void setup()
 
     tft.begin();
     tft.setRotation(0);
+    initStorage();
 
     Wire.begin(TOUCH_SDA, TOUCH_SCL);
     initEnvironmentSensor();
@@ -65,6 +67,7 @@ void loop()
     {
         touchWasPressed = pressed;
         updateSimulation();
+        updateStorage();
         updateEnvironmentSensor();
         updateBleTelemetry();
         updatePowerManager();
@@ -86,6 +89,7 @@ void loop()
     touchWasPressed = pressed;
 
     updateSimulation();
+    updateStorage();
     updateBleTelemetry();
     updateEnvironmentSensor();
     updatePowerManager();
