@@ -56,7 +56,6 @@ void setup()
     Serial.begin(115200);
 
     initPowerManager();
-    initBleTelemetry();
 
     SPI.begin(
         TFT_SCLK,
@@ -81,6 +80,8 @@ void setup()
     delay(200);
 
     waitForBootTouch();
+    Serial.println("[BLE] Inizializzazione dopo ANDIAMO");
+    initBleTelemetry();
     lastUpdate = millis();
 
     drawDashboard();
