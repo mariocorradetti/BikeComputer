@@ -6,26 +6,48 @@
 void initEnvironmentSensor();
 void updateEnvironmentSensor();
 
-// Original sport-inspired boot mark; drawn directly on the TFT (no image assets).
+// Splash centrata; il touch viene inizializzato prima di attendere il comando.
 static void showBootSplash()
 {
     tft.fillScreen(0x0000);
-    const uint16_t accent = 0x07FF;
-    // Two forward-leaning chevrons, like a stylized racing emblem.
-    tft.fillTriangle(56, 122, 91, 73, 113, 73, accent);
-    tft.fillTriangle(56, 122, 113, 73, 79, 122, accent);
-    tft.fillTriangle(93, 122, 128, 73, 150, 73, accent);
-    tft.fillTriangle(93, 122, 150, 73, 116, 122, accent);
+    const uint16_t accent = CYAN_COLOR;
+    const int dx = 17;
+    tft.fillTriangle(56+dx, 122, 91+dx, 73, 113+dx, 73, accent);
+    tft.fillTriangle(56+dx, 122, 113+dx, 73, 79+dx, 122, accent);
+    tft.fillTriangle(93+dx, 122, 128+dx, 73, 150+dx, 73, accent);
+    tft.fillTriangle(93+dx, 122, 150+dx, 73, 116+dx, 122, accent);
     tft.setTextWrap(false);
     tft.setTextSize(3);
     tft.setTextColor(0xFFFF, 0x0000);
-    tft.setCursor(30, 150);
+    tft.setCursor(3, 150);
     tft.print("BIKE COMPUTER");
     tft.setTextSize(2);
     tft.setTextColor(accent, 0x0000);
     tft.setCursor(66, 202);
     tft.print("Vai forte !");
-    delay(1800);
+    tft.fillRoundRect(30, 252, 180, 48, 9, accent);
+    tft.setTextColor(0x0000, accent);
+    tft.setCursor(78, 268);
+    tft.print("ANDIAMO");
+}
+
+static void waitForBootTouch()
+{
+    showBootSplash();
+    bool released = false;
+    while (true) {
+        int x, y;
+        bool pressed = readTouch(x, y);
+        if (!pressed) released = true;
+        if (released && pressed && x >= 30 && x <= 210 && y >= 252 && y <= 300) {
+            // Do not pass the boot press to the dashboard.
+            do { delay(20); } while (readTouch(x, y));
+            touchWasPressed = false;
+            lastTouchTime = millis();
+            return;
+        }
+        delay(20);
+    }
 }
 
 // Punto di ingresso Arduino: inizializzazione e ciclo principale.
@@ -45,7 +67,6 @@ void setup()
 
     tft.begin();
     tft.setRotation(0);
-    showBootSplash();
     initStorage();
 
     Wire.begin(TOUCH_SDA, TOUCH_SCL);
@@ -59,6 +80,7 @@ void setup()
     digitalWrite(TOUCH_RST, HIGH);
     delay(200);
 
+    waitForBootTouch();
     lastUpdate = millis();
 
     drawDashboard();
