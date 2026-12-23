@@ -49,8 +49,21 @@ final class Dashboard {
     LinearLayout row(){LinearLayout r=new LinearLayout(a);r.setOrientation(0);return r;}
     TextView metric(LinearLayout row,String name,String unit){
         LinearLayout p=panel();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),0,dp(3),0);row.addView(p,lp);
-        p.addView(label(name,11,MUTED));TextView v=label("—",26,TEXT);v.setTypeface(Typeface.DEFAULT,1);p.addView(v);
+        int color=metricColor(name); p.addView(label(name,11,color));TextView v=label("—",26,color);v.setTypeface(Typeface.DEFAULT,1);p.addView(v);
         if(!unit.isEmpty())p.addView(label(unit,12,MUTED));return v;
+    }
+    private int metricColor(String name) {
+        switch(name) {
+            case "DISTANZA": return 0xff60a5fa;
+            case "TEMPO": return 0xffc4b5fd;
+            case "QUOTA": return 0xffa78bfa;
+            case "PENDENZA": return 0xfffbbf24;
+            case "TEMPERATURA": return 0xfffb923c;
+            case "PRESSIONE": return 0xff38bdf8;
+            case "UMIDITÀ": return 0xff22d3ee;
+            case "SALITA +": return 0xff4ade80;
+            default: return TEXT;
+        }
     }
     Button button(String text,boolean primary){Button b=new Button(a);b.setText(text);b.setAllCaps(false);b.setTextColor(primary?BG:TEXT);b.setBackgroundTintList(ColorStateList.valueOf(primary?ACCENT:CARD));return b;}
     String fmt(String f,float v){return Float.isFinite(v)?String.format(Locale.ITALY,f,v):"—";}
