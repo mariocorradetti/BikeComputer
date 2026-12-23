@@ -2,6 +2,15 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
 #include <BLE.h>
+#include "storage.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+
+// Request: op + index/offset (LE32) + optional filename. Response is <=20 bytes.
+// Filename is encoded as numeric ride ID + recovered flag, never a path.
+static BLECharacteristic archiveReply;
+static QueueHandle_t archiveQueue = nullptr;
+struct ArchiveRequest { uint8_t bytes[20]; size_t len; };
 
 // UUID invariati: compatibilita con l'app Android.
 static const BLEUUID SERVICE_UUID("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
@@ -35,6 +44,23 @@ void initBleTelemetry() {
     environmentTelemetry = service.createCharacteristic(
         BLEUUID("7e8a0003-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    BLECharacteristic archiveCommand = service.createCharacteristic(
+        BLEUUID("7e8a0004-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Write, BLEPermission::ReadWriteOpen);
+    archiveReply = service.createCharacteristic(
+        BLEUUID("7e8a0005-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
+    if (archiveCommand && archiveReply && archiveQueue) {
+        archiveCommand.onWrite([](BLECharacteristic c, const BLEConnInfo&) {
+            ArchiveRequest req = {};
+            const uint8_t* p = c.getValue(&req.len);
+            if (p && req.len <= sizeof(req.bytes)) {
+                memcpy(req.bytes, p, req.len);
+                xQueueSend(archiveQueue, &req, 0);
+            }
+        });
+    }
     // Il descrittore CCCD viene creato automaticamente dalla libreria.
     server.advertiseOnDisconnect(true);
     status = server.start();
@@ -53,11 +79,51 @@ void initBleTelemetry() {
     Serial.println("BLE BikeComputer pronto");
 }
 
+// Stop-and-wait archive protocol. Commands: 1=list index (u32), 2=read offset
+// (u32) + ID (u16) + recovered (u8), 3=ack size (u32), ID (u16),
+// recovered (u8), CRC (u32). Replies: op|0x80, status (0=OK,1=end/error),
+// followed by metadata (ID u16, recovered u8, size u32, CRC u32) or
+// offset u32 + up to 14 data bytes. ACK response has no payload.
+static uint32_t get32(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24);
+}
+static void put32(uint8_t* p, uint32_t v) {
+    for (int i=0;i<4;i++) p[i]=(uint8_t)(v>>(8*i));
+}
+static void archiveTick() {
+    ArchiveRequest q;
+    if (!archiveQueue || !archiveReply || xQueueReceive(archiveQueue,&q,0)!=pdTRUE) return;
+    if (q.len<1 || archiveReply.getSubscribedCount()==0) return;
+    uint8_t out[20] = {(uint8_t)(q.bytes[0]|0x80),1};
+    size_t n=2; RideFileInfo info = {};
+    if (q.bytes[0]==1 && q.len==5) {
+        if (listRideFile(get32(q.bytes+1),info)) {
+            unsigned id=atoi(info.name+5);
+            out[1]=0; out[2]=id; out[3]=id>>8;
+            out[4]=strstr(info.name,"_recovered")?1:0;
+            put32(out+5,info.size); put32(out+9,info.crc32); n=13;
+        }
+    } else if ((q.bytes[0]==2 && q.len==8) || (q.bytes[0]==3 && q.len==12)) {
+        unsigned id=q.bytes[5] | (q.bytes[6]<<8);
+        if (id<10000 && q.bytes[7]<=1) {
+            char name[48]; snprintf(name,sizeof(name),"ride_%04u%s.csv",id,q.bytes[7]?"_recovered":"");
+            uint32_t value=get32(q.bytes+1);
+            if (q.bytes[0]==2) {
+                size_t got=readRideFile(name,value,out+6,14);
+                if (got) { out[1]=0; put32(out+2,value); n=6+got; }
+            } else if (acknowledgeRideFile(name,value,get32(q.bytes+8))) out[1]=0;
+        }
+    }
+    archiveReply.setValue(out,n);
+    archiveReply.notify();
+}
+
 // 20 byte little endian: velocita (km/h), distanza (km), tempo e stato,
 // quota (m), pendenza (%). Tutti float a 32 bit tranne il tempo uint32.
 // Tempo: bit 0..29 = ms, bit 30 = running, bit 31 = reset.
 // Invio a 1 Hz anche quando il display e in standby.
 void updateBleTelemetry() {
+    archiveTick();
     if (!telemetry) return;
     unsigned long now = millis();
     if (now - lastSent < 1000) return;
