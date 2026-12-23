@@ -200,9 +200,27 @@ public class MainActivity extends Activity {
                 o.optDouble("averageSpeedKmh"), o.optDouble("maxSpeedKmh"),
                 o.optJSONArray("samples") == null ? 0 : o.optJSONArray("samples").length(),
                 o.has("end") ? "" : "\nSessione non terminata");
-            new android.app.AlertDialog.Builder(this).setTitle(labels[i]).setMessage(detail)
-                .setPositiveButton("OK", null).show();
-        }).setNegativeButton("Chiudi", null).show();
+            android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle(labels[i]).setMessage(detail).setPositiveButton("OK", null);
+            if (o.has("end")) dialog.setNeutralButton("Elimina", (dd, which) ->
+                confirmDelete(o.optString("id")));
+            dialog.show();
+        }).setNeutralButton("Elimina storico", (d, which) -> confirmDelete(null))
+          .setNegativeButton("Chiudi", null).show();
+    }
+
+    private void confirmDelete(String id) {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(id == null ? "Elimina storico" : "Elimina uscita")
+            .setMessage(id == null ? "Eliminare tutte le uscite concluse? L'uscita in corso non verrà eliminata."
+                : "Eliminare definitivamente questa uscita?")
+            .setNegativeButton("Annulla", null)
+            .setPositiveButton("Elimina", (d, which) -> {
+                try {
+                    if (id == null) sessions.deleteFinished(); else sessions.delete(id);
+                    showHistory();
+                } catch (Exception e) { storageError(e); }
+            }).show();
     }
 
     private void stopConnection() {
