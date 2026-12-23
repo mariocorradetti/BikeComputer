@@ -1,9 +1,54 @@
 #include <Arduino.h>
+#include "bike_computer.h"
+#include "environment_sensor.h"
+#include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
 #include <Adafruit_BME280.h>
 
+bool environmentValid = false;
+float humidity = NAN, ascentMeters = 0, seaLevelPressure = 1013.25f;
 namespace {
+Preferences prefs;
+float altitudeFiltered = NAN, ascentAnchor = NAN, gradeAnchor = NAN, gradeDistance = 0;
+bool wasRunning = false;
+void invalidateEnvironment() {
+    environmentValid = false;
+    humidity = NAN;
+    altitudeFiltered = ascentAnchor = gradeAnchor = NAN;
+    wasRunning = false;
+}
+float altitudeFromPressure(float p) {
+    return 44330.0f * (1.0f - powf(p / seaLevelPressure, 0.19029495f));
+}
+void updateBarometer(float p) {
+    float altitude = altitudeFromPressure(p);
+    if (!isfinite(altitude)) return;
+    if (!isfinite(altitudeFiltered)) altitudeFiltered = altitude;
+    else altitudeFiltered += 0.25f * (altitude - altitudeFiltered);
+    baroAltitude = altitudeFiltered;
+    if (!rideRunning) {
+        wasRunning = false;
+        slope = 0;
+        return;
+    }
+    if (!wasRunning) {
+        ascentAnchor = gradeAnchor = altitudeFiltered;
+        gradeDistance = distanceKm;
+        wasRunning = true;
+        slope = 0;
+    }
+    float dh = altitudeFiltered - ascentAnchor;
+    if (dh >= 3.0f) { ascentMeters += dh; ascentAnchor = altitudeFiltered; }
+    else if (dh <= -3.0f) ascentAnchor = altitudeFiltered;
+    float dx = (distanceKm - gradeDistance) * 1000.0f;
+    if (dx >= 10.0f) {
+        slope = 100.0f * (altitudeFiltered - gradeAnchor) / dx;
+        gradeAnchor = altitudeFiltered;
+        gradeDistance = distanceKm;
+    } else if (dx < 0) { gradeAnchor = altitudeFiltered; gradeDistance = distanceKm; slope = 0; }
+}
+
 Adafruit_BMP280 bmp;
 Adafruit_BME280 bme;
 enum class Sensor { None, BMP280, BME280 };
@@ -50,6 +95,9 @@ void detectSensor()
 
 void initEnvironmentSensor()
 {
+    prefs.begin("barometer", false);
+    seaLevelPressure = prefs.getFloat("p0", 1013.25f);
+    if (!isfinite(seaLevelPressure) || seaLevelPressure < 850 || seaLevelPressure > 1100) seaLevelPressure = 1013.25f;
     detectSensor();
     lastRead = millis();
 }
@@ -70,6 +118,7 @@ void updateEnvironmentSensor()
     if (Wire.endTransmission(false) != 0 ||
         Wire.requestFrom(sensorAddress, (uint8_t)12) != 12) {
         Serial.println("[ENV] I2C read failed; retry initialization");
+        invalidateEnvironment();
         sensor = Sensor::None;
         sensorAddress = 0;
         return;
@@ -83,6 +132,7 @@ void updateEnvironmentSensor()
     const bool channelsEnabled = (raw[1] & 0xE0) && (raw[1] & 0x1C);
     if (!normalMode || !channelsEnabled || adcP == 0x800000 || adcT == 0x800000) {
         Serial.printf("[ENV] Invalid/reset sensor (ctrl_meas=%02X); retry initialization\n", raw[1]);
+        invalidateEnvironment();
         sensor = Sensor::None;
         sensorAddress = 0;
         return;
@@ -93,11 +143,30 @@ void updateEnvironmentSensor()
     float pressure = (sensor == Sensor::BMP280 ? bmp.readPressure() : bme.readPressure()) / 100.0f;
     if (!isfinite(temperature) || !isfinite(pressure) || pressure <= 0) {
         Serial.println("[ENV] Invalid reading; retry initialization");
+        invalidateEnvironment();
         sensor = Sensor::None;
         sensorAddress = 0;
         return;
     }
+    ::temperature = temperature;
+    ::pressure = pressure;
+    humidity = sensor == Sensor::BME280 ? bme.readHumidity() : NAN;
+    environmentValid = true;
+    updateBarometer(pressure);
     Serial.printf("[ENV] T=%.2f C  P=%.2f hPa", temperature, pressure);
-    if (sensor == Sensor::BME280) Serial.printf("  RH=%.1f %%", bme.readHumidity());
+    if (sensor == Sensor::BME280) Serial.printf("  RH=%.1f %%", humidity);
     Serial.println();
+}
+
+void adjustBarometer(float deltaHpa) {
+    seaLevelPressure = constrain(seaLevelPressure + deltaHpa, 850.0f, 1100.0f);
+    prefs.putFloat("p0", seaLevelPressure);
+    altitudeFiltered = ascentAnchor = gradeAnchor = NAN;
+    wasRunning = false;
+    slope = 0;
+}
+void resetBarometerRide() {
+    ascentMeters = 0;
+    wasRunning = false;
+    slope = 0;
 }
