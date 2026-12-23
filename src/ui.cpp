@@ -5,8 +5,8 @@
 bool gpsFresh();
 bool gpsHasFix();
 int gpsSatellites();
-float gpsLatitude();
-float gpsLongitude();
+double gpsLatitude();
+double gpsLongitude();
 float gpsAltitudeValue();
 float gpsHdop();
 
