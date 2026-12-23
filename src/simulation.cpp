@@ -20,6 +20,8 @@ void resetRide()
     lastUpdate = millis();
 }
 
+// La velocita e la distanza sono ancora simulate; il barometro prevale
+// sui valori ambientali simulati quando il sensore e disponibile.
 void updateSimulation()
 {
     unsigned long now = millis();
