@@ -50,7 +50,9 @@ void initBleTelemetry() {
     archiveReply = service.createCharacteristic(
         BLEUUID("7e8a0005-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
+    Serial.printf("[BLE] Archive queue=%s\n", archiveQueue ? "OK" : "FAIL");
     if (archiveCommand && archiveReply && archiveQueue) {
         archiveCommand.onWrite([](BLECharacteristic c, const BLEConnInfo&) {
             ArchiveRequest req = {};
