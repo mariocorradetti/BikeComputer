@@ -42,12 +42,13 @@ public class MainActivity extends Activity {
     private RideSync rideSync;
     private boolean archiveReady;
     private Button syncButton;
+    private TextView syncStatus;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         sessions = new SessionStore(this);
         rideSync = new RideSync(sessions, new RideSync.Listener() {
-            public void status(String message) { status.setText(message); }
+            public void status(String message) { status.setText(message); if(syncStatus!=null) syncStatus.setText(message); }
             public void finished() { if (page == 1) showPage(1); }
         });
         dashboard = new Dashboard(this);
@@ -127,6 +128,8 @@ public class MainActivity extends Activity {
                     syncButton.setEnabled(false); rideSync.start(gatt,cmd);
                 });
                 content.addView(syncButton);
+                syncStatus=dashboard.label(archiveReady ? "Archivio BLE pronto" : "Archivio BLE non connesso",14,Dashboard.MUTED);
+                content.addView(syncStatus);
                 content.addView(dashboard.label("Connetti il dispositivo dalla dashboard. Le uscite vengono rimosse dal dispositivo solo dopo verifica e salvataggio.",13,Dashboard.MUTED));
                 Button open=dashboard.button("Apri storico uscite",true);
                 open.setOnClickListener(v -> showHistory()); content.addView(open);
