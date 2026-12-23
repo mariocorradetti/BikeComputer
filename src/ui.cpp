@@ -1,5 +1,6 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
+#include "storage.h"
 
 // Disegno delle schermate e formattazione dei dati.
 void formatTime(char *buffer, size_t size)
@@ -308,6 +309,8 @@ void drawSettings()
         1, GRAY_COLOR
     );
 
+
+    drawStorageInfo();
 
     drawButton(
         25, 165, 190, 40,
