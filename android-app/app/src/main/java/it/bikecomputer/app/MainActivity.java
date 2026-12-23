@@ -19,10 +19,13 @@ public class MainActivity extends Activity {
     // UUID e formato devono coincidere con il firmware.
     private static final UUID SERVICE = UUID.fromString("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID DATA = UUID.fromString("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
+    private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
+    private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
+    private volatile long envTime;
     private static final UUID CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private BluetoothLeScanner scanner;
     private BluetoothGatt gatt;
-    private TextView status, values;
+    private TextView status, values, environment;
     private Button connect;
     private boolean scanning;
     private SessionStore sessions;
@@ -57,6 +60,7 @@ public class MainActivity extends Activity {
         values.setTextSize(24);
         values.setText("Velocità: --\nDistanza: --\nTempo: --\nQuota: --\nPendenza: --");
         layout.addView(values);
+        environment = new TextView(this); environment.setText("Ambiente: --"); environment.setTextSize(20); layout.addView(environment);
         record = new Button(this); record.setText("Avvia uscita");
         pause = new Button(this); pause.setText("Pausa");
         finish = new Button(this); finish.setText("Termina uscita");
@@ -139,6 +143,14 @@ public class MainActivity extends Activity {
         }
     };
 
+    private void subscribeEnvironment(BluetoothGatt g) {
+        BluetoothGattService service = g.getService(SERVICE);
+        BluetoothGattCharacteristic c = service == null ? null : service.getCharacteristic(ENV);
+        if (c == null || !g.setCharacteristicNotification(c, true)) return;
+        BluetoothGattDescriptor d = c.getDescriptor(CCC);
+        if (d != null) { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); g.writeDescriptor(d); }
+    }
+
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) g.discoverServices();
@@ -159,11 +171,11 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); } });
+            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) subscribeEnvironment(g); } });
         }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             byte[] data = c.getValue();
-            if (data == null || data.length != 20 || !DATA.equals(c.getUuid())) return;
+`
             ByteBuffer b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
             float speed = b.getFloat(), distance = b.getFloat();
             long stateTime = Integer.toUnsignedLong(b.getInt());
