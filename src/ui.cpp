@@ -1,7 +1,14 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
 #include "storage.h"
-#include "gps_diagnostic.h"
+// Live GPS state from the main firmware.
+bool gpsFresh();
+bool gpsHasFix();
+int gpsSatellites();
+float gpsLatitude();
+float gpsLongitude();
+float gpsAltitudeValue();
+float gpsHdop();
 
 // Disegno delle schermate e formattazione dei dati.
 void formatTime(char *buffer, size_t size)
@@ -239,30 +246,30 @@ void updateGpsMap()
     if (now - last < 500 && last != 0) return;
     last = now;
     tft.fillRect(0, 38, SCREEN_W, 225, BG_COLOR);
-    bool fresh = BikeGps::fresh();
-    bool fix = BikeGps::hasFix();
+    bool fresh = gpsFresh();
+    bool fix = gpsHasFix();
     char buf[40];
     drawCenteredText(fix ? "FIX GPS OK" : (fresh ? "RICERCA SATELLITI" : "GPS: NO DATA"),
                      120, 45, 2, fix ? GREEN_COLOR : YELLOW_COLOR);
     drawCenteredText("Satelliti agganciati", 120, 72, 1, GRAY_COLOR);
-    if (fresh && BikeGps::satellites >= 0)
-        snprintf(buf, sizeof(buf), "%d", BikeGps::satellites);
+    if (fresh && gpsSatellites() >= 0)
+        snprintf(buf, sizeof(buf), "%d", gpsSatellites());
     else snprintf(buf, sizeof(buf), "--");
     drawCenteredText(buf, 120, 85, 3, WHITE_COLOR);
     drawCenteredText("LATITUDINE", 120, 117, 1, GRAY_COLOR);
-    if (fix) snprintf(buf, sizeof(buf), "%.6f", BikeGps::lat);
+    if (fix) snprintf(buf, sizeof(buf), "%.6f", gpsLatitude());
     else snprintf(buf, sizeof(buf), "--");
     drawCenteredText(buf, 120, 130, 2, WHITE_COLOR);
     drawCenteredText("LONGITUDINE", 120, 156, 1, GRAY_COLOR);
-    if (fix) snprintf(buf, sizeof(buf), "%.6f", BikeGps::lon);
+    if (fix) snprintf(buf, sizeof(buf), "%.6f", gpsLongitude());
     else snprintf(buf, sizeof(buf), "--");
     drawCenteredText(buf, 120, 169, 2, WHITE_COLOR);
-    if (fix && isfinite(BikeGps::altitude))
-        snprintf(buf, sizeof(buf), "ALT %.1f m", BikeGps::altitude);
+    if (fix && isfinite(gpsAltitudeValue()))
+        snprintf(buf, sizeof(buf), "ALT %.1f m", gpsAltitudeValue());
     else snprintf(buf, sizeof(buf), "ALT --");
     drawCenteredText(buf, 120, 200, 1, CYAN_COLOR);
-    if (fresh && isfinite(BikeGps::hdop))
-        snprintf(buf, sizeof(buf), "HDOP %.2f", BikeGps::hdop);
+    if (fresh && isfinite(gpsHdop()))
+        snprintf(buf, sizeof(buf), "HDOP %.2f", gpsHdop());
     else snprintf(buf, sizeof(buf), "HDOP --");
     drawCenteredText(buf, 120, 218, 1, CYAN_COLOR);
 }
