@@ -175,7 +175,22 @@ public class MainActivity extends Activity {
         }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             byte[] data = c.getValue();
-`
+            if (data == null || data.length != 20) return;
+            if (ENV.equals(c.getUuid())) {
+                ByteBuffer e = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+                boolean valid = (e.getInt() & 1) != 0;
+                float t = e.getFloat(), p = e.getFloat(), h = e.getFloat(), a = e.getFloat();
+                runOnUiThread(() -> {
+                    if (g != gatt) return;
+                    envTemp = valid ? t : Float.NaN; envPressure = valid ? p : Float.NaN;
+                    envHumidity = valid ? h : Float.NaN; envAscent = valid ? a : Float.NaN;
+                    envTime = android.os.SystemClock.elapsedRealtime();
+                    environment.setText(valid ? String.format(Locale.ITALY,
+                        "Ambiente: %.1f C\nPressione: %.1f hPa\nUmidità: %.1f %%\nSalita: %.0f m", t, p, h, a) : "Ambiente: offline");
+                });
+                return;
+            }
+            if (!DATA.equals(c.getUuid())) return;
             ByteBuffer b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
             float speed = b.getFloat(), distance = b.getFloat();
             long stateTime = Integer.toUnsignedLong(b.getInt());
@@ -193,7 +208,9 @@ public class MainActivity extends Activity {
                 if (running) {
                     if (!sessions.recording()) sessions.start();
                     else if (sessions.paused()) sessions.resume();
-                    sessions.sample(speed, distance, altitude, grade);
+                    boolean fresh = android.os.SystemClock.elapsedRealtime() - envTime < 3000;
+                    sessions.sample(speed, distance, altitude, grade, fresh ? envTemp : Float.NaN,
+                        fresh ? envPressure : Float.NaN, fresh ? envHumidity : Float.NaN, fresh ? envAscent : Float.NaN);
                 } else if (sessions.recording() && !sessions.paused()) sessions.pause();
                 lastRideTime = rideTime; lastRunning = running; receivedState = true;
                 updateSessionButtons();
@@ -259,6 +276,8 @@ public class MainActivity extends Activity {
 
     private void pauseOnDisconnect() {
         receivedState = false; lastRideTime = -1;
+        envTime = 0; envTemp = envPressure = envHumidity = envAscent = Float.NaN;
+        if (environment != null) environment.setText("Ambiente: offline");
         try { if (sessions.recording() && !sessions.paused()) sessions.pause(); }
         catch (Exception e) { storageError(e); }
         updateSessionButtons();
