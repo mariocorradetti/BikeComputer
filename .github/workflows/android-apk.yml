@@ -4,6 +4,11 @@ on:
   push:
     branches: [develop]
     paths: ['android-app/**', '.github/workflows/android-apk.yml']
+
+# La release contiene un APK debug per il collaudo, non una versione production.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -22,7 +27,21 @@ jobs:
       - name: Compila APK debug
         working-directory: android-app
         run: gradle :app:assembleDebug
+      - name: Prepara APK
+        run: cp android-app/app/build/outputs/apk/debug/*.apk BikeComputer.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BikeComputer-APK
-          path: android-app/app/build/outputs/apk/debug/*.apk
+          path: BikeComputer.apk
+      # Una release per ogni build riuscita; il link latest punta all'ultima pubblicata.
+      - name: Pubblica APK di collaudo
+        if: github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          tag="android-dev-${RUN_NUMBER}-${RUN_ATTEMPT}"
+          gh release create "$tag" BikeComputer.apk --target "$COMMIT_SHA" --title "BikeComputer Android dev ${RUN_NUMBER}.${RUN_ATTEMPT}" --notes "APK debug di collaudo dal branch develop. Commit: ${COMMIT_SHA}" --latest
