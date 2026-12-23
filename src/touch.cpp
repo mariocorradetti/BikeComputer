@@ -1,4 +1,5 @@
 #include "bike_computer.h"
+#include "environment_sensor.h"
 
 // Lettura del touch e gestione delle azioni dell'utente.
 bool readTouch(int &x, int &y)
@@ -91,6 +92,11 @@ void handleTouch(int x, int y)
     // SETTINGS SCREEN
     else if (currentScreen == SETTINGS_SCREEN)
     {
+        // Barometer reference pressure (hPa), persisted in NVS.
+        if (y >= 130 && y <= 160 && x >= 25 && x <= 215) {
+            adjustBarometer(x < 120 ? -1.0f : 1.0f);
+            drawSettings();
+        }
         // Reset ride
         if (x >= 25 && x <= 215 &&
             y >= 165 && y <= 205)
