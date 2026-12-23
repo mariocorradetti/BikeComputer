@@ -143,10 +143,11 @@ void drawData()
 
     drawPanel(123, 160, "SLOPE", buffer);
 
-    snprintf(buffer, sizeof(buffer),
-             "%.1f C", temperature);
+    if (environmentValid && isfinite(humidity))
+        snprintf(buffer, sizeof(buffer), "%.1f%%", humidity);
+    else snprintf(buffer, sizeof(buffer), "--");
 
-    drawPanel(3, 207, "TEMP", environmentValid ? buffer : "OFFLINE");
+    drawPanel(3, 207, "HUMIDITY", environmentValid && isfinite(humidity) ? buffer : "--");
 
     snprintf(buffer, sizeof(buffer),
              "%.1f", pressure);
@@ -157,7 +158,7 @@ void drawData()
     tft.setTextColor(environmentValid ? CYAN_COLOR : GRAY_COLOR);
     tft.setCursor(5, 252);
     if (environmentValid && isfinite(humidity))
-        tft.printf("RH %.0f%%  UP %.0fm", humidity, ascentMeters);
+        tft.printf("TEMP %.1f C  UP %.0fm", temperature, ascentMeters);
     else if (environmentValid) tft.printf("UP %.0fm", ascentMeters);
     else tft.print("ENV offline");
 }
