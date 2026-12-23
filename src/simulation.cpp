@@ -1,5 +1,6 @@
 #include "bike_computer.h"
 #include "power_manager.h"
+#include "environment_sensor.h"
 
 // Simulazione dei dati e azzeramento della pedalata.
 void resetRide()
@@ -12,7 +13,8 @@ void resetRide()
     speedKmh = 0.0;
     slope = 0.0;
 
-    baroAltitude = 185.0;
+    resetBarometerRide();
+    if (!environmentValid) baroAltitude = 185.0;
     gpsAltitude = 185.0;
 
     lastUpdate = millis();
@@ -42,21 +44,21 @@ void updateSimulation()
         distanceKm += speedKmh * elapsed / 3600000.0;
 
         // Simulated slope
-        slope = 3.5 * sin(seconds / 20.0);
+        if (!environmentValid) slope = 3.5 * sin(seconds / 20.0);
 
         // Simulated altitude
         float distanceMeters =
             speedKmh * elapsed / 3600.0;
 
-        baroAltitude += distanceMeters * slope / 100.0;
+        if (!environmentValid) baroAltitude += distanceMeters * slope / 100.0;
 
         gpsAltitude = baroAltitude;
 
         // Simulated temperature
-        temperature = 22.5 + 0.5 * sin(seconds / 60.0);
+        if (!environmentValid) temperature = 22.5 + 0.5 * sin(seconds / 60.0);
 
         // Simulated atmospheric pressure
-        pressure = 1013.2 - (baroAltitude - 185.0) * 0.12;
+        if (!environmentValid) pressure = 1013.2 - (baroAltitude - 185.0) * 0.12;
     }
 
     if (isDisplayOn() && currentScreen == DASHBOARD)
