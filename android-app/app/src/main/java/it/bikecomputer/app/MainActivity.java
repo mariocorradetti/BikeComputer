@@ -73,7 +73,9 @@ public class MainActivity extends Activity {
         });
         history.setOnClickListener(v -> showHistory());
         updateSessionButtons();
-        setContentView(layout);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(layout);
+        setContentView(scroll);
     }
 
     private void requestConnection() {
@@ -193,11 +195,11 @@ public class MainActivity extends Activity {
             org.json.JSONObject o = list.get(i);
             long sec = o.optLong("durationMs") / 1000;
             String detail = String.format(Locale.ITALY,
-                "Distanza: %.2f km\\nDurata: %02d:%02d:%02d\\nMedia campioni: %.1f km/h\\nMassima: %.1f km/h\\nCampioni: %d%s",
+                "Distanza: %.2f km\nDurata: %02d:%02d:%02d\nMedia campioni: %.1f km/h\nMassima: %.1f km/h\nCampioni: %d%s",
                 o.optDouble("distanceKm"), sec/3600, sec/60%60, sec%60,
                 o.optDouble("averageSpeedKmh"), o.optDouble("maxSpeedKmh"),
                 o.optJSONArray("samples") == null ? 0 : o.optJSONArray("samples").length(),
-                o.has("end") ? "" : "\\nSessione non terminata");
+                o.has("end") ? "" : "\nSessione non terminata");
             new android.app.AlertDialog.Builder(this).setTitle(labels[i]).setMessage(detail)
                 .setPositiveButton("OK", null).show();
         }).setNegativeButton("Chiudi", null).show();
