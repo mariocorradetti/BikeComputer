@@ -45,6 +45,7 @@ void handleTouch(int x, int y)
             if (x >= 3 && x <= 78)
             {
                 rideRunning = !rideRunning;
+                if (rideRunning) rideReset = false;
 
                 lastUpdate = millis();
 
