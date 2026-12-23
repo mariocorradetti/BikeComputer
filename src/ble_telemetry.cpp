@@ -17,6 +17,12 @@ static const BLEUUID SERVICE_UUID("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
 static const BLEUUID DATA_UUID("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
 static BLECharacteristic telemetry;
 static BLECharacteristic environmentTelemetry;
+static BLECharacteristic gpsTelemetry;
+extern bool gpsHasFix();
+extern bool gpsFresh();
+extern int gpsSatellites();
+extern double gpsLatitude();
+extern double gpsLongitude();
 static unsigned long lastSent = 0;
 
 void initBleTelemetry() {
@@ -49,6 +55,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Write, BLEPermission::ReadWriteOpen);
     archiveReply = service.createCharacteristic(
         BLEUUID("7e8a0005-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    gpsTelemetry = service.createCharacteristic(
+        BLEUUID("7e8a0006-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -148,6 +157,17 @@ void updateBleTelemetry() {
     static_assert(sizeof(Packet) == 20, "Dimensione pacchetto BLE");
     telemetry.setValue((const uint8_t*)&packet, sizeof(packet));
     if (telemetry.getSubscribedCount() > 0) telemetry.notify();
+    if (gpsTelemetry && gpsTelemetry.getSubscribedCount() > 0) {
+        // 20 bytes: lat/lon IEEE754 double LE, flags and satellite count u32 LE.
+        struct __attribute__((packed)) GpsPacket { double lat, lon; uint32_t flags; };
+        bool valid = gpsHasFix();
+        int sats = gpsFresh() ? gpsSatellites() : -1;
+        GpsPacket gps = {valid ? gpsLatitude() : 0.0, valid ? gpsLongitude() : 0.0,
+            (valid ? 1UL : 0UL) | (sats >= 0 ? 2UL : 0UL) | ((uint32_t)(sats >= 0 ? sats : 0) << 8)};
+        static_assert(sizeof(GpsPacket)==20, "GPS packet");
+        gpsTelemetry.setValue((const uint8_t*)&gps,sizeof(gps));
+        gpsTelemetry.notify();
+    }
     if (environmentTelemetry && environmentTelemetry.getSubscribedCount() > 0) {
         // 20 bytes: flags, temperature C, pressure hPa, RH %, ascent m.
         struct __attribute__((packed)) EnvPacket {
