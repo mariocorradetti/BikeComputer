@@ -19,14 +19,14 @@ const char* storageName() {
 }
 
 static void report() {
-    Serial.printf("[MEM] Flash %u bytes; sketch %u bytes; free sketch space %u bytes\n",
+    Serial.printf("[MEM] Flash %lu bytes; sketch %lu bytes; free sketch space %lu bytes\n",
         ESP.getFlashChipSize(), ESP.getSketchSize(), ESP.getFreeSketchSpace());
-    Serial.printf("[MEM] Heap %u/%u free; PSRAM %u/%u free\n",
+    Serial.printf("[MEM] Heap %lu/%lu free; PSRAM %lu/%lu free\n",
         ESP.getFreeHeap(), ESP.getHeapSize(), ESP.getFreePsram(), ESP.getPsramSize());
     const esp_partition_t* p = esp_ota_get_running_partition();
-    if (p) Serial.printf("[MEM] Running partition %s: %u bytes\n", p->label, p->size);
-    if (flashReady) Serial.printf("[MEM] LittleFS used %u / %u bytes\n",
-        (unsigned)LittleFS.usedBytes(), (unsigned)LittleFS.totalBytes());
+    if (p) Serial.printf("[MEM] Running partition %s: %lu bytes\n", p->label, p->size);
+    if (flashReady) Serial.printf("[MEM] LittleFS used %lu / %lu bytes\n",
+        (unsigned long)LittleFS.usedBytes(), (unsigned long)LittleFS.totalBytes());
     if (sdReady) Serial.printf("[MEM] SD used %llu / %llu bytes\n",
         (unsigned long long)SD.usedBytes(), (unsigned long long)SD.totalBytes());
     Serial.printf("[STORAGE] Active: %s\n", storageName());
@@ -101,11 +101,11 @@ void drawStorageInfo() {
     tft.setTextSize(1);
     tft.setTextColor(WHITE_COLOR, BG_COLOR);
     tft.setCursor(12, 103);
-    tft.printf("Flash: %u MB", ESP.getFlashChipSize() / 1048576);
+    tft.printf("Flash: %lu MB", ESP.getFlashChipSize() / 1048576);
     tft.setCursor(12, 116);
-    tft.printf("PSRAM: %u KB", ESP.getPsramSize() / 1024);
+    tft.printf("PSRAM: %lu KB", ESP.getPsramSize() / 1024);
     tft.setCursor(12, 129);
-    if (flashReady) tft.printf("FS free: %u KB", (unsigned)((LittleFS.totalBytes()-LittleFS.usedBytes())/1024));
+    if (flashReady) tft.printf("FS free: %lu KB", (unsigned long)((LittleFS.totalBytes()-LittleFS.usedBytes())/1024));
     else tft.print("FS: not mounted");
     tft.setCursor(12, 142);
     tft.printf("Storage: %s", storageName());
