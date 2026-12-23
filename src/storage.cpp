@@ -5,6 +5,7 @@
 #include <SD.h>
 #include <FS.h>
 #include <esp_ota_ops.h>
+#include <esp_partition.h>
 
 static bool flashReady = false, sdReady = false;
 static fs::FS* activeFS = nullptr;
@@ -16,6 +17,23 @@ static uint32_t sequence = 0;
 
 const char* storageName() {
     return sdReady ? "SD" : flashReady ? "FLASH" : "NONE";
+}
+
+static void reportPartitions() {
+    Serial.println("[PART] Partition table (offset, size in bytes)");
+    esp_partition_iterator_t it = esp_partition_find(ESP_PARTITION_TYPE_ANY,
+        ESP_PARTITION_SUBTYPE_ANY, nullptr);
+    while (it != nullptr) {
+        const esp_partition_t* p = esp_partition_get(it);
+        if (p) Serial.printf("[PART] %s type=0x%02x subtype=0x%02x offset=0x%08lx size=%lu\n",
+            p->label, (unsigned)p->type, (unsigned)p->subtype,
+            (unsigned long)p->address, (unsigned long)p->size);
+        it = esp_partition_next(it);
+    }
+    const esp_partition_t* fs = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+        ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "spiffs");
+    if (fs) Serial.printf("[PART] LittleFS default partition 'spiffs': %lu bytes\n", (unsigned long)fs->size);
+    else Serial.println("[PART] No default 'spiffs' data partition found");
 }
 
 void reportStorage() {
@@ -35,6 +53,7 @@ void reportStorage() {
 void initStorage() {
     // Never auto-format: existing files must not be erased on mount failure.
     flashReady = LittleFS.begin(false);
+    if (!flashReady) Serial.println("[STORAGE] LittleFS mount failed; no automatic format");
 #if BIKE_SD_CS >= 0
     // SPI is already initialized for the display. CS must be a free GPIO.
     sdReady = SD.begin(BIKE_SD_CS, SPI, 10000000) && SD.cardType() != CARD_NONE;
@@ -43,6 +62,7 @@ void initStorage() {
     Serial.println("[SD] Slot not configured (BIKE_SD_CS=-1)");
 #endif
     activeFS = sdReady ? (fs::FS*)&SD : flashReady ? (fs::FS*)&LittleFS : nullptr;
+    reportPartitions();
     reportStorage();
 }
 
