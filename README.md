@@ -97,6 +97,10 @@ git switch develop
 git pull origin develop
 ```
 
+## Interfaccia Android
+
+La dashboard scura mostra velocità, distanza, tempo, quota, pendenza e ambiente. La barra inferiore apre Dashboard, Uscite, Statistiche e Impostazioni. Le statistiche riepilogano le uscite concluse, anche per settimana e mese. I grafici delle attività usano la stessa palette. La connessione BLE resta gestita dalla dashboard.
+
 ## Roadmap
 
 - [x] Dashboard e comandi touch
