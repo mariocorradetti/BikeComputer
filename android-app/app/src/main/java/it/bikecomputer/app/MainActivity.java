@@ -39,10 +39,17 @@ public class MainActivity extends Activity {
     private long lastRideTime = -1;
     private boolean lastRunning;
     private boolean receivedState;
+    private RideSync rideSync;
+    private boolean archiveReady;
+    private Button syncButton;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         sessions = new SessionStore(this);
+        rideSync = new RideSync(sessions, new RideSync.Listener() {
+            public void status(String message) { status.setText(message); }
+            public void finished() { if (page == 1) showPage(1); }
+        });
         dashboard = new Dashboard(this);
         status = dashboard.status;
         connect = dashboard.connect;
@@ -110,6 +117,17 @@ public class MainActivity extends Activity {
             content.addView(dashboard.label(names[index],32,Dashboard.TEXT));
             if (index==1) {
                 content.addView(dashboard.label("Archivio locale delle attività",15,Dashboard.MUTED));
+                syncButton=dashboard.button(rideSync.busy() ? "Sincronizzazione in corso…" : "Sincronizza BikeComputer",true);
+                syncButton.setEnabled(archiveReady && !rideSync.busy());
+                syncButton.setOnClickListener(v -> {
+                    if (gatt==null || !archiveReady || rideSync.busy()) return;
+                    BluetoothGattService svc=gatt.getService(SERVICE);
+                    BluetoothGattCharacteristic cmd=svc==null?null:svc.getCharacteristic(RideSync.COMMAND);
+                    if (cmd==null) return;
+                    syncButton.setEnabled(false); rideSync.start(gatt,cmd);
+                });
+                content.addView(syncButton);
+                content.addView(dashboard.label("Connetti il dispositivo dalla dashboard. Le uscite vengono rimosse dal dispositivo solo dopo verifica e salvataggio.",13,Dashboard.MUTED));
                 Button open=dashboard.button("Apri storico uscite",true);
                 open.setOnClickListener(v -> showHistory()); content.addView(open);
                 for (org.json.JSONObject o:sessions.list()) {
@@ -229,6 +247,14 @@ public class MainActivity extends Activity {
         if (d != null) { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); g.writeDescriptor(d); }
     }
 
+    private void subscribeArchive(BluetoothGatt g) {
+        BluetoothGattService svc=g.getService(SERVICE);
+        BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(RideSync.REPLY);
+        if(c==null || svc.getCharacteristic(RideSync.COMMAND)==null || !g.setCharacteristicNotification(c,true)) return;
+        BluetoothGattDescriptor d=c.getDescriptor(CCC);
+        if(d!=null) { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); g.writeDescriptor(d); }
+    }
+
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) g.discoverServices();
@@ -249,10 +275,17 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) subscribeEnvironment(g); } });
+            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+        }
+        @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
+            if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
         }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
             byte[] data = c.getValue();
+            if (RideSync.REPLY.equals(c.getUuid())) {
+                byte[] copy=data==null?null:data.clone();
+                runOnUiThread(() -> rideSync.received(g,copy)); return;
+            }
             if (data == null || data.length != 20) return;
             if (ENV.equals(c.getUuid())) {
                 ByteBuffer e = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
@@ -375,6 +408,9 @@ public class MainActivity extends Activity {
     }
 
     private void pauseOnDisconnect() {
+        archiveReady=false;
+        if(rideSync!=null) rideSync.cancel();
+        if(page==1 && syncButton!=null) syncButton.setEnabled(false);
         receivedState = false; lastRideTime = -1;
         envTime = 0; envTemp = envPressure = envHumidity = envAscent = Float.NaN;
         if (dashboard != null) dashboard.clear();
