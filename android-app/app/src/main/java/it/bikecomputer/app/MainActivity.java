@@ -202,6 +202,22 @@ public class MainActivity extends Activity {
                 month.set(java.util.Calendar.MINUTE,0); month.set(java.util.Calendar.SECOND,0); month.set(java.util.Calendar.MILLISECOND,0);
                 addPeriod(content,"Questa settimana",week.getTimeInMillis());
                 addPeriod(content,"Questo mese",month.getTimeInMillis());
+                java.util.Calendar year=java.util.Calendar.getInstance();
+                year.set(java.util.Calendar.DAY_OF_YEAR,1); year.set(java.util.Calendar.HOUR_OF_DAY,0);
+                year.set(java.util.Calendar.MINUTE,0); year.set(java.util.Calendar.SECOND,0); year.set(java.util.Calendar.MILLISECOND,0);
+                addPeriod(content,"Quest'anno",year.getTimeInMillis());
+                double longest=0, highest=Double.NaN, climb=0;
+                for(org.json.JSONObject o:sessions.list()) if(o.has("end")) {
+                    longest=Math.max(longest,o.optDouble("distanceKm",0));
+                    RideStats.Details d=RideStats.compute(o);
+                    if(Double.isFinite(d.maxAltitude)) highest=Double.isFinite(highest)?Math.max(highest,d.maxAltitude):d.maxAltitude;
+                    if(Double.isFinite(d.ascent)) climb+=d.ascent;
+                }
+                LinearLayout records=dashboard.panel();
+                records.addView(dashboard.label("Record e dislivello",20,0xff4ade80));
+                records.addView(dashboard.label(String.format(Locale.ITALY,"Uscita più lunga: %.2f km\nSalita totale: %.0f m",longest,climb),16,Dashboard.TEXT));
+                records.addView(dashboard.label(Double.isFinite(highest)?String.format(Locale.ITALY,"Quota massima: %.0f m",highest):"Quota massima: —",16,Dashboard.TEXT));
+                content.addView(records,dashboard.params(-1,-2,10));
             } else {
                 content.addView(dashboard.label("Connessione Bluetooth",20,Dashboard.TEXT));
                 content.addView(dashboard.label("La connessione è gestita dalla dashboard.",15,Dashboard.MUTED));
