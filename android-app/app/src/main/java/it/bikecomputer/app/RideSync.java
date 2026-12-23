@@ -14,7 +14,7 @@ import java.util.zip.CRC32;
 public final class RideSync {
     public static final UUID COMMAND=UUID.fromString("7e8a0004-6f43-4b9e-9f62-4b696b65434f");
     public static final UUID REPLY=UUID.fromString("7e8a0005-6f43-4b9e-9f62-4b696b65434f");
-    public interface Listener { void status(String message); void finished(); }
+    public interface Listener { void status(String message); void finished(); void progress(int percent); }
     private final SessionStore store;
     private final Listener listener;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -23,6 +23,7 @@ public final class RideSync {
     private int op, id, recovered, count, offset;
     private long size, crc;
     private boolean busy, writeDone, responseDone;
+    private boolean deleting; private int deleted;
     private byte[] response;
     private ByteArrayOutputStream bytes;
     private final Runnable timeout=()->fail("Timeout trasferimento; riprova. File non confermati conservati.");
@@ -30,8 +31,13 @@ public final class RideSync {
     public boolean busy() { return busy; }
     public void start(BluetoothGatt g, BluetoothGattCharacteristic command) {
         if (busy) return;
-        this.g=g; this.command=command; count=0; busy=true;
+        this.g=g; this.command=command; count=0; busy=true; deleting=false; listener.progress(0);
         list();
+    }
+    public void deleteAll(BluetoothGatt g, BluetoothGattCharacteristic command) {
+        if (busy) return;
+        this.g=g; this.command=command; busy=true; deleting=true; deleted=0;
+        listener.progress(0); listener.status("Eliminazione uscite sul dispositivo…"); send(4,0,false);
     }
     public void cancel() {
         handler.removeCallbacks(timeout); busy=false; g=null; command=null; bytes=null;
@@ -75,7 +81,11 @@ public final class RideSync {
         try {
             ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
             b.get(); int status=b.get()&255;
-            if (op==1) {
+            if (op==4) {
+                if (status==1) { int n=deleted; cancel(); listener.status("Eliminate "+n+" uscite dal dispositivo"); listener.finished(); return; }
+                if (status!=0) throw new Exception("Eliminazione non riuscita");
+                deleted++; listener.status("Eliminate "+deleted+" uscite…"); send(4,0,false);
+            } else if (op==1) {
                 if (status==1) { done(); return; }
                 if (status!=0 || data.length!=13) throw new Exception("Elenco non valido");
                 id=b.getShort()&65535; recovered=b.get()&255;
@@ -88,6 +98,7 @@ public final class RideSync {
                 if (status!=0 || data.length<=6 || Integer.toUnsignedLong(b.getInt())!=offset || offset+data.length-6>size)
                     throw new Exception("Blocco BLE non valido");
                 bytes.write(data,6,data.length-6); offset+=data.length-6;
+                listener.progress((int)(100L*offset/size));
                 if (offset<size) { send(2,offset,true); return; }
                 byte[] all=bytes.toByteArray(); CRC32 check=new CRC32(); check.update(all);
                 if (check.getValue()!=crc) throw new Exception("CRC errato: file conservato sul dispositivo");
