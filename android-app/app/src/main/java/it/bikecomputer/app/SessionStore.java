@@ -59,6 +59,9 @@ public final class SessionStore {
     private long duration() {
         return elapsed + (paused ? 0 : android.os.SystemClock.elapsedRealtime() - activeSince);
     }
+    // Un campione per aggiornamento ricevuto: distanza in km, quota in m,
+    // temperatura in C, pressione in hPa, umidita e pendenza in percentuale.
+    // I valori ambientali non disponibili sono omessi dal JSON.
     public void sample(float speed, float odometer, float altitude, float grade, float temp, float pressure, float humidity, float ascent) throws Exception {
         if (!recording() || paused || !Float.isFinite(speed) || !Float.isFinite(odometer)
             || !Float.isFinite(altitude) || !Float.isFinite(grade)) return;
@@ -100,6 +103,8 @@ public final class SessionStore {
         save(); current = null; paused = false;
     }
     // Elimina una sessione conclusa; non cancella mai quella in corso.
+    // Modifica solo il nome del file logico (campo JSON), preservando i campioni.
+    // AtomicFile evita di lasciare una sessione parzialmente scritta.
     public void rename(String id, String name) throws Exception {
         if (id == null || !id.matches("[0-9a-fA-F-]{36}")) throw new IOException("ID non valido");
         if (current != null && id.equals(current.optString("id"))) throw new IOException("Sessione ancora in corso");
