@@ -12,7 +12,7 @@ static char line[160], command[40];
 static size_t used=0, cmdUsed=0;
 static bool collecting=false, recording=false, fsOK=false;
 static File logFile;
-static uint32_t started=0, lastSample=0;
+static uint32_t started=0, lastSample=0, lastGga=0;
 static int satellites=-1, fixQuality=-1;
 static float hdop=NAN, lat=NAN, lon=NAN, altitude=NAN;
 static const char* const path="/gps_diagnostic.csv";
@@ -77,6 +77,7 @@ inline void parseGga(const char* src) {
     char* fields[11]={}; int count=0; char* p=copy;
     while(count<11 && p) { fields[count++]=p; char* comma=strchr(p,','); if(comma) { *comma=0; p=comma+1; } else p=nullptr; }
     if(count<10) return;
+    lastGga=millis();
     fixQuality=*fields[6]?atoi(fields[6]):-1;
     satellites=*fields[7]?atoi(fields[7]):-1;
     hdop=*fields[8]?atof(fields[8]):NAN;
@@ -86,6 +87,8 @@ inline void parseGga(const char* src) {
         altitude=*fields[9]?atof(fields[9]):NAN;
     }
 }
+inline bool fresh() { return lastGga && millis()-lastGga<3000; }
+inline bool hasFix() { return fresh() && fixQuality>0 && isfinite(lat) && isfinite(lon); }
 inline void update() {
     commands();
     for(int n=0;n<256 && uart.available();++n) {
