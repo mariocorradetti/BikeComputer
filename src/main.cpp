@@ -4,6 +4,15 @@
 #include "storage.h"
 #include "gps_diagnostic.h"
 
+// GPS state is owned by this translation unit.
+bool gpsFresh() { return BikeGps::fresh(); }
+bool gpsHasFix() { return BikeGps::hasFix(); }
+int gpsSatellites() { return BikeGps::satellites; }
+float gpsLatitude() { return BikeGps::lat; }
+float gpsLongitude() { return BikeGps::lon; }
+float gpsAltitudeValue() { return BikeGps::altitude; }
+float gpsHdop() { return BikeGps::hdop; }
+void updateGpsMap();
 void initEnvironmentSensor();
 void updateEnvironmentSensor();
 
@@ -99,6 +108,7 @@ void setup()
 void loop()
 {
     BikeGps::update();
+    if (currentScreen == MAP_SCREEN) updateGpsMap();
 
     // Diagnostica USB periodica: non dipende dai messaggi di avvio.
     static unsigned long lastDiagnostic = 0;
