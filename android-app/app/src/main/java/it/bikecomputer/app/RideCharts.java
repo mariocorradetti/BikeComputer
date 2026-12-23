@@ -12,6 +12,7 @@ import java.util.Locale;
 // Le chiavi corrispondono ai campioni JSON salvati da SessionStore.
 public final class RideCharts {
     private static final String[] KEYS = {"speedKmh","distanceKm","altitudeM","gradePct","temperatureC","pressureHpa","humidityPct","ascentM"};
+    private static final int[] COLORS = {0xff43e0c2,0xff60a5fa,0xffa78bfa,0xfffbbf24,0xfffb923c,0xff38bdf8,0xff22d3ee,0xff4ade80};
     private static final String[] NAMES = {"Velocità (km/h)","Distanza (km)","Quota (m)","Pendenza (%)","Temperatura (°C)","Pressione (hPa)","Umidità (%)","Dislivello positivo (m)"};
     private static int dp(Context c, int n) { return Math.round(n*c.getResources().getDisplayMetrics().density); }
     public static void show(Context c, JSONObject ride) {
@@ -30,19 +31,21 @@ public final class RideCharts {
             ride.optDouble("distanceKm"),seconds/3600,seconds/60%60,seconds%60,
             ride.optDouble("averageSpeedKmh"),ride.optDouble("maxSpeedKmh")));
         body.addView(summary);
+        TextView detail = new TextView(c); detail.setTextColor(Dashboard.TEXT); detail.setTextSize(15);
+        detail.setPadding(0,dp(c,12),0,dp(c,8)); detail.setText(RideStats.compute(ride).describe()); body.addView(detail);
         if (samples == null || samples.length()==0) {
             TextView empty = new TextView(c); empty.setTextColor(Dashboard.MUTED); empty.setText("Nessun campione registrato."); body.addView(empty);
         } else for (int i=0;i<KEYS.length;i++) {
-            TextView title = new TextView(c); title.setTextSize(18); title.setTextColor(Dashboard.TEXT); title.setText(NAMES[i]);
+            TextView title = new TextView(c); title.setTextSize(18); title.setTextColor(COLORS[i]); title.setText(NAMES[i]);
             title.setPadding(0,dp(c,18),0,0); body.addView(title);
-            body.addView(new Plot(c,samples,KEYS[i]),new LinearLayout.LayoutParams(-1,dp(c,180)));
+            body.addView(new Plot(c,samples,KEYS[i],COLORS[i]),new LinearLayout.LayoutParams(-1,dp(c,180)));
         }
         new AlertDialog.Builder(c).setTitle("Riepilogo attività").setView(scroll).setPositiveButton("Chiudi",null).show();
     }
     private static final class Plot extends View {
-        final JSONArray samples; final String key;
+        final JSONArray samples; final String key; final int color;
         final Paint p = new Paint(1);
-        Plot(Context c, JSONArray s, String k) { super(c); samples=s; key=k; }
+        Plot(Context c, JSONArray s, String k, int color) { super(c); samples=s; key=k; this.color=color; }
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
             float d=getResources().getDisplayMetrics().density;
@@ -74,9 +77,9 @@ public final class RideCharts {
                 float x=left+(right-left)*(float)(o.optLong("elapsedMs")/(double)Math.max(1,end));
                 float y=bottom-(bottom-top)*(float)((v-min)/(max-min));
                 if(!connected) { line.moveTo(x,y); connected=true; } else line.lineTo(x,y);
-                p.setColor(0xff43e0c2); c.drawCircle(x,y,1.3f*d,p);
+                p.setColor(color); c.drawCircle(x,y,1.3f*d,p);
             }
-            p.setColor(0xff43e0c2); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f*d); c.drawPath(line,p); p.setStyle(Paint.Style.FILL);
+            p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f*d); c.drawPath(line,p); p.setStyle(Paint.Style.FILL);
         }
     }
 }
