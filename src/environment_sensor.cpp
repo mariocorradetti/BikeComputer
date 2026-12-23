@@ -44,7 +44,7 @@ void detectSensor()
             return;
         }
     }
-    Serial.println("[ENV] Sensore non trovato (attesi BMP280/BME280 a 0x76 o 0x77)");
+    // Retry later if the sensor is disconnected.
 }
 }
 
@@ -69,16 +69,32 @@ void updateEnvironmentSensor()
     Wire.write(0xF3);
     if (Wire.endTransmission(false) != 0 ||
         Wire.requestFrom(sensorAddress, (uint8_t)12) != 12) {
-        Serial.println("[ENV] I2C register read failed");
+        Serial.println("[ENV] I2C read failed; retry initialization");
+        sensor = Sensor::None;
+        sensorAddress = 0;
         return;
     }
     for (int i = 0; i < 12; ++i) raw[i] = Wire.read();
+    // A disconnected or reset sensor can still return plausible compensated
+    // values. Reject disabled ADC channels and the reset configuration.
+    const uint32_t adcP = ((uint32_t)raw[4] << 16) | ((uint32_t)raw[5] << 8) | raw[6];
+    const uint32_t adcT = ((uint32_t)raw[7] << 16) | ((uint32_t)raw[8] << 8) | raw[9];
+    const bool normalMode = (raw[1] & 0x03) == 0x03;
+    const bool channelsEnabled = (raw[1] & 0xE0) && (raw[1] & 0x1C);
+    if (!normalMode || !channelsEnabled || adcP == 0x800000 || adcT == 0x800000) {
+        Serial.printf("[ENV] Invalid/reset sensor (ctrl_meas=%02X); retry initialization\n", raw[1]);
+        sensor = Sensor::None;
+        sensorAddress = 0;
+        return;
+    }
     Serial.printf("[ENV RAW] status=%02X ctrl_meas=%02X config=%02X ADC P=%02X%02X%02X T=%02X%02X%02X\n",
                   raw[0], raw[1], raw[2], raw[4], raw[5], raw[6], raw[7], raw[8], raw[9]);
     float temperature = sensor == Sensor::BMP280 ? bmp.readTemperature() : bme.readTemperature();
     float pressure = (sensor == Sensor::BMP280 ? bmp.readPressure() : bme.readPressure()) / 100.0f;
     if (!isfinite(temperature) || !isfinite(pressure) || pressure <= 0) {
-        Serial.println("[ENV] Lettura non valida");
+        Serial.println("[ENV] Invalid reading; retry initialization");
+        sensor = Sensor::None;
+        sensorAddress = 0;
         return;
     }
     Serial.printf("[ENV] T=%.2f C  P=%.2f hPa", temperature, pressure);
