@@ -8,6 +8,7 @@ Adafruit_BMP280 bmp;
 Adafruit_BME280 bme;
 enum class Sensor { None, BMP280, BME280 };
 Sensor sensor = Sensor::None;
+uint8_t sensorAddress = 0;
 unsigned long lastRead = 0;
 
 int readChipId(uint8_t address)
@@ -25,11 +26,19 @@ void detectSensor()
     for (uint8_t address : addresses) {
         int id = readChipId(address);
         if (id == 0x58 && bmp.begin(address, 0x58)) {
+            bmp.setSampling(Adafruit_BMP280::MODE_NORMAL, Adafruit_BMP280::SAMPLING_X2,
+                            Adafruit_BMP280::SAMPLING_X16, Adafruit_BMP280::FILTER_OFF,
+                            Adafruit_BMP280::STANDBY_MS_500);
+            sensorAddress = address;
             sensor = Sensor::BMP280;
             Serial.printf("[ENV] BMP280 trovato a 0x%02X\n", address);
             return;
         }
         if (id == 0x60 && bme.begin(address, &Wire)) {
+            bme.setSampling(Adafruit_BME280::MODE_NORMAL, Adafruit_BME280::SAMPLING_X2,
+                            Adafruit_BME280::SAMPLING_X16, Adafruit_BME280::SAMPLING_X1,
+                            Adafruit_BME280::FILTER_OFF, Adafruit_BME280::STANDBY_MS_500);
+            sensorAddress = address;
             sensor = Sensor::BME280;
             Serial.printf("[ENV] BME280 trovato a 0x%02X\n", address);
             return;
@@ -54,6 +63,18 @@ void updateEnvironmentSensor()
         detectSensor();
         return;
     }
+    // Raw register diagnostics: status, configuration and ADC data.
+    uint8_t raw[12] = {};
+    Wire.beginTransmission(sensorAddress);
+    Wire.write(0xF3);
+    if (Wire.endTransmission(false) != 0 ||
+        Wire.requestFrom(sensorAddress, (uint8_t)12) != 12) {
+        Serial.println("[ENV] I2C register read failed");
+        return;
+    }
+    for (int i = 0; i < 12; ++i) raw[i] = Wire.read();
+    Serial.printf("[ENV RAW] status=%02X ctrl_meas=%02X config=%02X ADC P=%02X%02X%02X T=%02X%02X%02X\\n",
+                  raw[0], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7], raw[8], raw[9]);
     float temperature = sensor == Sensor::BMP280 ? bmp.readTemperature() : bme.readTemperature();
     float pressure = (sensor == Sensor::BMP280 ? bmp.readPressure() : bme.readPressure()) / 100.0f;
     if (!isfinite(temperature) || !isfinite(pressure) || pressure <= 0) {
