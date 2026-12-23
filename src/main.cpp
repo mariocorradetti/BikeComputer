@@ -6,6 +6,28 @@
 void initEnvironmentSensor();
 void updateEnvironmentSensor();
 
+// Original sport-inspired boot mark; drawn directly on the TFT (no image assets).
+static void showBootSplash()
+{
+    tft.fillScreen(0x0000);
+    const uint16_t accent = 0x07FF;
+    // Two forward-leaning chevrons, like a stylized racing emblem.
+    tft.fillTriangle(56, 122, 91, 73, 113, 73, accent);
+    tft.fillTriangle(56, 122, 113, 73, 79, 122, accent);
+    tft.fillTriangle(93, 122, 128, 73, 150, 73, accent);
+    tft.fillTriangle(93, 122, 150, 73, 116, 122, accent);
+    tft.setTextWrap(false);
+    tft.setTextSize(3);
+    tft.setTextColor(0xFFFF, 0x0000);
+    tft.setCursor(30, 150);
+    tft.print("BIKE COMPUTER");
+    tft.setTextSize(2);
+    tft.setTextColor(accent, 0x0000);
+    tft.setCursor(66, 202);
+    tft.print("Vai forte !");
+    delay(1800);
+}
+
 // Punto di ingresso Arduino: inizializzazione e ciclo principale.
 void setup()
 {
@@ -23,6 +45,7 @@ void setup()
 
     tft.begin();
     tft.setRotation(0);
+    showBootSplash();
     initStorage();
 
     Wire.begin(TOUCH_SDA, TOUCH_SCL);
