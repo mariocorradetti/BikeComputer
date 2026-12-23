@@ -1,4 +1,5 @@
 #include "bike_computer.h"
+#include "environment_sensor.h"
 
 // Disegno delle schermate e formattazione dei dati.
 void formatTime(char *buffer, size_t size)
@@ -135,7 +136,7 @@ void drawData()
     snprintf(buffer, sizeof(buffer),
              "%.0f m", baroAltitude);
 
-    drawPanel(3, 160, "ALTITUDE", buffer);
+    drawPanel(3, 160, "BARO ALT", environmentValid ? buffer : "--");
 
     snprintf(buffer, sizeof(buffer),
              "%.1f%%", slope);
@@ -145,12 +146,20 @@ void drawData()
     snprintf(buffer, sizeof(buffer),
              "%.1f C", temperature);
 
-    drawPanel(3, 207, "TEMP", buffer);
+    drawPanel(3, 207, "TEMP", environmentValid ? buffer : "OFFLINE");
 
     snprintf(buffer, sizeof(buffer),
              "%.1f", pressure);
 
-    drawPanel(123, 207, "PRESS hPa", buffer);
+    drawPanel(123, 207, "PRESS hPa", environmentValid ? buffer : "--");
+    tft.fillRect(0, 250, SCREEN_W, 12, BG_COLOR);
+    tft.setTextSize(1);
+    tft.setTextColor(environmentValid ? CYAN_COLOR : GRAY_COLOR);
+    tft.setCursor(5, 252);
+    if (environmentValid && isfinite(humidity))
+        tft.printf("RH %.0f%%  UP %.0fm", humidity, ascentMeters);
+    else if (environmentValid) tft.printf("UP %.0fm", ascentMeters);
+    else tft.print("ENV offline");
 }
 
 // =======================
@@ -298,10 +307,12 @@ void drawSettings()
         1, GRAY_COLOR
     );
 
-    drawCenteredText(
-        "Simulation mode", 120, 120,
-        2, GREEN_COLOR
-    );
+    char ref[32];
+    snprintf(ref, sizeof(ref), "QNH %.2f hPa", seaLevelPressure);
+    drawCenteredText(ref, 120, 110, 2, GREEN_COLOR);
+    drawButton(25, 130, 85, 30, "-1", CYAN_COLOR);
+    drawButton(130, 130, 85, 30, "+1", CYAN_COLOR);
+    drawCenteredText("Sea-level pressure", 120, 150, 1, GRAY_COLOR);
 
     drawButton(
         25, 165, 190, 40,
