@@ -78,7 +78,11 @@ public class MainActivity extends Activity {
             catch (Exception e) { storageError(e); }
         });
         finish.setOnClickListener(v -> {
-            try { sessions.finish(); updateSessionButtons(); showHistory(); }
+            try {
+                sessions.finish(); updateSessionButtons();
+                java.util.List<org.json.JSONObject> saved = sessions.list();
+                if (!saved.isEmpty()) RideCharts.show(this, saved.get(0));
+            }
             catch (Exception e) { storageError(e); }
         });
         history.setOnClickListener(v -> showHistory());
@@ -203,7 +207,11 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { if (g == gatt) { values.setText(display); try {
                 // Un reset chiude l'uscita; un nuovo avvio ne crea una nuova.
                 if (reset || (receivedState && rideTime < lastRideTime)) {
-                    if (sessions.recording()) sessions.finish();
+                    if (sessions.recording()) {
+                        sessions.finish();
+                        java.util.List<org.json.JSONObject> saved = sessions.list();
+                        if (!saved.isEmpty()) RideCharts.show(MainActivity.this, saved.get(0));
+                    }
                 }
                 if (running) {
                     if (!sessions.recording()) sessions.start();
@@ -253,6 +261,7 @@ public class MainActivity extends Activity {
                 o.has("end") ? "" : "\nSessione non terminata");
             android.app.AlertDialog.Builder dialog = new android.app.AlertDialog.Builder(this)
                 .setTitle(labels[i]).setMessage(detail).setPositiveButton("OK", null);
+            dialog.setNegativeButton("Grafici", (dd, which) -> RideCharts.show(this, o));
             if (o.has("end")) dialog.setNeutralButton("Elimina", (dd, which) ->
                 confirmDelete(o.optString("id")));
             dialog.show();
