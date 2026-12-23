@@ -105,6 +105,12 @@ static void archiveTick() {
             out[4]=strstr(info.name,"_recovered")?1:0;
             put32(out+5,info.size); put32(out+9,info.crc32); n=13;
         }
+    } else if (q.bytes[0]==4 && q.len==5) {
+        // Explicit user request: remove one closed ride per request; never .part.
+        if (listRideFile(0,info)) {
+            if (acknowledgeRideFile(info.name,info.size,info.crc32)) out[1]=0;
+            else out[1]=2;
+        }
     } else if ((q.bytes[0]==2 && q.len==8) || (q.bytes[0]==3 && q.len==12)) {
         unsigned id=q.bytes[5] | (q.bytes[6]<<8);
         if (id<10000 && q.bytes[7]<=1) {
