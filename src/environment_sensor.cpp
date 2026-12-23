@@ -24,7 +24,7 @@ void detectSensor()
     const uint8_t addresses[] = {0x76, 0x77};
     for (uint8_t address : addresses) {
         int id = readChipId(address);
-        if (id == 0x58 && bmp.begin(address, 0x58, &Wire)) {
+        if (id == 0x58 && bmp.begin(address, 0x58)) {
             sensor = Sensor::BMP280;
             Serial.printf("[ENV] BMP280 trovato a 0x%02X\n", address);
             return;
