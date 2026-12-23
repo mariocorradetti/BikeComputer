@@ -29,6 +29,9 @@ public class MainActivity extends Activity {
     private Button record, pause, finish, history;
     private boolean storageErrorShown;
     private int scanGeneration;
+    private long lastRideTime = -1;
+    private boolean lastRunning;
+    private boolean receivedState;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -58,7 +61,10 @@ public class MainActivity extends Activity {
         pause = new Button(this); pause.setText("Pausa");
         finish = new Button(this); finish.setText("Termina uscita");
         history = new Button(this); history.setText("Storico uscite");
-        layout.addView(record); layout.addView(pause); layout.addView(finish); layout.addView(history);
+        // Avvio, pausa e ripresa sono comandati dal ciclocomputer.
+        TextView sync = new TextView(this);
+        sync.setText("Registrazione automatica via BikeComputer");
+        layout.addView(sync); layout.addView(history);
         record.setOnClickListener(v -> {
             try { sessions.start(); storageErrorShown = false; updateSessionButtons(); }
             catch (Exception e) { storageError(e); }
@@ -137,7 +143,7 @@ public class MainActivity extends Activity {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
             if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) g.discoverServices();
             else if (state == BluetoothProfile.STATE_DISCONNECTED || result != BluetoothGatt.GATT_SUCCESS) {
-                runOnUiThread(() -> { if (g == gatt) { g.close(); gatt = null; connect.setText("Connetti"); status.setText("Disconnesso"); } });
+                runOnUiThread(() -> { if (g == gatt) { pauseOnDisconnect(); g.close(); gatt = null; connect.setText("Connetti"); status.setText("Disconnesso"); } });
             }
         }
         @Override public void onServicesDiscovered(BluetoothGatt g, int result) {
@@ -160,10 +166,26 @@ public class MainActivity extends Activity {
             if (data == null || data.length != 20 || !DATA.equals(c.getUuid())) return;
             ByteBuffer b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
             float speed = b.getFloat(), distance = b.getFloat();
-            long seconds = Integer.toUnsignedLong(b.getInt()) / 1000;
+            long stateTime = Integer.toUnsignedLong(b.getInt());
+            boolean running = (stateTime & 0x40000000L) != 0;
+            boolean reset = (stateTime & 0x80000000L) != 0;
+            long rideTime = stateTime & 0x3FFFFFFFL;
+            long seconds = rideTime / 1000;
             float altitude = b.getFloat(), grade = b.getFloat();
             String display = String.format(Locale.ITALY, "Velocità: %.1f km/h\nDistanza: %.2f km\nTempo: %02d:%02d:%02d\nQuota: %.1f m\nPendenza: %.1f %%", speed, distance, seconds/3600, seconds/60%60, seconds%60, altitude, grade);
-            runOnUiThread(() -> { if (g == gatt) { values.setText(display); try { sessions.sample(speed, distance, altitude, grade); } catch (Exception e) { if (!storageErrorShown) storageError(e); } } });
+            runOnUiThread(() -> { if (g == gatt) { values.setText(display); try {
+                // Un reset chiude l'uscita; un nuovo avvio ne crea una nuova.
+                if (reset || (receivedState && rideTime < lastRideTime)) {
+                    if (sessions.recording()) sessions.finish();
+                }
+                if (running) {
+                    if (!sessions.recording()) sessions.start();
+                    else if (sessions.paused()) sessions.resume();
+                    sessions.sample(speed, distance, altitude, grade);
+                } else if (sessions.recording() && !sessions.paused()) sessions.pause();
+                lastRideTime = rideTime; lastRunning = running; receivedState = true;
+                updateSessionButtons();
+            } catch (Exception e) { if (!storageErrorShown) storageError(e); } } });
         }
     };
 
@@ -223,7 +245,15 @@ public class MainActivity extends Activity {
             }).show();
     }
 
+    private void pauseOnDisconnect() {
+        receivedState = false; lastRideTime = -1;
+        try { if (sessions.recording() && !sessions.paused()) sessions.pause(); }
+        catch (Exception e) { storageError(e); }
+        updateSessionButtons();
+    }
+
     private void stopConnection() {
+        pauseOnDisconnect();
         if (scanning && scanner != null) scanner.stopScan(scanCallback);
         scanning = false;
         if (gatt != null) { BluetoothGatt old = gatt; gatt = null; old.disconnect(); old.close(); }
