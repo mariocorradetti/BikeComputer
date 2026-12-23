@@ -1,11 +1,13 @@
 #include "ble_telemetry.h"
 #include "bike_computer.h"
+#include "environment_sensor.h"
 #include <BLE.h>
 
 // UUID invariati: compatibilita con l'app Android.
 static const BLEUUID SERVICE_UUID("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
 static const BLEUUID DATA_UUID("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
 static BLECharacteristic telemetry;
+static BLECharacteristic environmentTelemetry;
 static unsigned long lastSent = 0;
 
 void initBleTelemetry() {
@@ -30,6 +32,9 @@ void initBleTelemetry() {
         Serial.println("Errore creazione caratteristica BLE");
         return;
     }
+    environmentTelemetry = service.createCharacteristic(
+        BLEUUID("7e8a0003-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     // Il descrittore CCCD viene creato automaticamente dalla libreria.
     server.advertiseOnDisconnect(true);
     status = server.start();
@@ -53,7 +58,7 @@ void initBleTelemetry() {
 // Tempo: bit 0..29 = ms, bit 30 = running, bit 31 = reset.
 // Invio a 1 Hz anche quando il display e in standby.
 void updateBleTelemetry() {
-    if (!telemetry || telemetry.getSubscribedCount() == 0) return;
+    if (!telemetry) return;
     unsigned long now = millis();
     if (now - lastSent < 1000) return;
     lastSent = now;
@@ -68,5 +73,15 @@ void updateBleTelemetry() {
         gpsAltitude, slope};
     static_assert(sizeof(Packet) == 20, "Dimensione pacchetto BLE");
     telemetry.setValue((const uint8_t*)&packet, sizeof(packet));
-    telemetry.notify();
+    if (telemetry.getSubscribedCount() > 0) telemetry.notify();
+    if (environmentTelemetry && environmentTelemetry.getSubscribedCount() > 0) {
+        // 20 bytes: flags, temperature C, pressure hPa, RH %, ascent m.
+        struct __attribute__((packed)) EnvPacket {
+            uint32_t flags;
+            float temperatureC, pressureHpa, humidityPct, ascentM;
+        } env = {environmentValid ? 1UL : 0UL, temperature, pressure, humidity, ascentMeters};
+        static_assert(sizeof(EnvPacket) == 20, "Environmental BLE packet");
+        environmentTelemetry.setValue((const uint8_t*)&env, sizeof(env));
+        environmentTelemetry.notify();
+    }
 }
