@@ -1,0 +1,98 @@
+package it.bikecomputer.app;
+
+import android.content.Context;
+import android.util.AtomicFile;
+import org.json.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+
+// Archivio privato dell'app: un file JSON per uscita, nessun servizio esterno.
+public final class SessionStore {
+    private final File dir;
+    private JSONObject current;
+    private boolean paused;
+    private long activeSince, elapsed;
+    private float lastDistance = Float.NaN, distance, maxSpeed;
+    private int count;
+    private double speedSum;
+
+    public SessionStore(Context context) {
+        dir = new File(context.getFilesDir(), "sessions");
+        if (!dir.exists()) dir.mkdirs();
+    }
+    public boolean recording() { return current != null; }
+    public boolean paused() { return paused; }
+    public void start() throws Exception {
+        current = new JSONObject();
+        current.put("id", java.util.UUID.randomUUID().toString());
+        current.put("start", System.currentTimeMillis());
+        current.put("samples", new JSONArray());
+        elapsed = 0; distance = 0; maxSpeed = 0; count = 0; speedSum = 0;
+        lastDistance = Float.NaN; paused = false;
+        activeSince = android.os.SystemClock.elapsedRealtime();
+        save();
+    }
+    public void pause() throws Exception {
+        if (!recording() || paused) return;
+        elapsed += android.os.SystemClock.elapsedRealtime() - activeSince;
+        paused = true; lastDistance = Float.NaN; save();
+    }
+    public void resume() throws Exception {
+        if (!recording() || !paused) return;
+        activeSince = android.os.SystemClock.elapsedRealtime();
+        paused = false; lastDistance = Float.NaN; save();
+    }
+    private long duration() {
+        return elapsed + (paused ? 0 : android.os.SystemClock.elapsedRealtime() - activeSince);
+    }
+    public void sample(float speed, float odometer, float altitude, float grade) throws Exception {
+        if (!recording() || paused || !Float.isFinite(speed) || !Float.isFinite(odometer)
+            || !Float.isFinite(altitude) || !Float.isFinite(grade)) return;
+        if (!Float.isNaN(lastDistance) && odometer >= lastDistance)
+            distance += odometer - lastDistance;
+        lastDistance = odometer;
+        maxSpeed = Math.max(maxSpeed, speed); speedSum += speed; count++;
+        JSONObject s = new JSONObject();
+        s.put("time", System.currentTimeMillis()); s.put("elapsedMs", duration());
+        s.put("speedKmh", speed); s.put("distanceKm", distance);
+        s.put("altitudeM", altitude); s.put("gradePct", grade);
+        current.getJSONArray("samples").put(s);
+        save();
+    }
+    private void save() throws Exception {
+        current.put("durationMs", duration());
+        current.put("distanceKm", distance); current.put("maxSpeedKmh", maxSpeed);
+        current.put("averageSpeedKmh", count == 0 ? 0 : speedSum / count);
+        current.put("paused", paused);
+        AtomicFile file = new AtomicFile(new File(dir, current.getString("id") + ".json"));
+        FileOutputStream out = null;
+        try {
+            out = file.startWrite();
+            out.write(current.toString().getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
+        } catch (Exception e) {
+            if (out != null) file.failWrite(out);
+            throw e;
+        }
+    }
+    public void finish() throws Exception {
+        if (!recording()) return;
+        if (!paused) pause();
+        current.put("end", System.currentTimeMillis());
+        save(); current = null; paused = false;
+    }
+    public java.util.List<JSONObject> list() {
+        java.util.List<JSONObject> result = new java.util.ArrayList<>();
+        File[] files = dir.listFiles((d, n) -> n.endsWith(".json"));
+        if (files != null) for (File f : files) {
+            try (FileInputStream in = new AtomicFile(f).openRead()) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096]; int n;
+                while ((n = in.read(buf)) != -1) bytes.write(buf, 0, n);
+                result.add(new JSONObject(bytes.toString("UTF-8")));
+            } catch (Exception ignored) { }
+        }
+        result.sort((a,b) -> Long.compare(b.optLong("start"), a.optLong("start")));
+        return result;
+    }
+}
