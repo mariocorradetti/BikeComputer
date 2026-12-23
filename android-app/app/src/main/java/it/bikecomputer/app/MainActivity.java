@@ -125,6 +125,8 @@ public class MainActivity extends Activity {
             if (index==4) {
                 content.addView(liveMap.status());
                 content.addView(liveMap.view(), new LinearLayout.LayoutParams(-1,dashboard.dp(440)));
+                Button center=dashboard.button("Centra sulla posizione",true);
+                center.setOnClickListener(v -> liveMap.center()); content.addView(center);
             } else if (index==1) {
                 content.addView(dashboard.label("Archivio locale delle attività",15,Dashboard.MUTED));
                 syncButton=dashboard.button(rideSync.busy() ? "Sincronizzazione in corso…" : "Sincronizza BikeComputer",true);
@@ -348,7 +350,7 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { if(g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
@@ -394,6 +396,7 @@ public class MainActivity extends Activity {
                 if (reset || (receivedState && rideTime < lastRideTime)) {
                     if (sessions.recording()) {
                         sessions.finish();
+                        liveMap.clearTrack();
                         java.util.List<org.json.JSONObject> saved = sessions.list();
                         if (!saved.isEmpty()) RideCharts.show(MainActivity.this, saved.get(0));
                     }
