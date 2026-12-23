@@ -10,6 +10,8 @@ Screen currentScreen = DASHBOARD;
 // =======================
 
 bool rideRunning = false;
+// Reset resta visibile via BLE fino al prossimo avvio.
+bool rideReset = false;
 
 float speedKmh = 0.0;
 float distanceKm = 0.0;
