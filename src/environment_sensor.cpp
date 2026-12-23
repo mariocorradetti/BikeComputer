@@ -96,8 +96,7 @@ void detectSensor()
 void initEnvironmentSensor()
 {
     prefs.begin("barometer", false);
-    seaLevelPressure = prefs.getFloat("p0", 1013.25f);
-    if (!isfinite(seaLevelPressure) || seaLevelPressure < 850 || seaLevelPressure > 1100) seaLevelPressure = 1013.25f;
+    seaLevelPressure = 1013.25f;
     detectSensor();
     lastRead = millis();
 }
@@ -158,13 +157,6 @@ void updateEnvironmentSensor()
     Serial.println();
 }
 
-void adjustBarometer(float deltaHpa) {
-    seaLevelPressure = constrain(seaLevelPressure + deltaHpa, 850.0f, 1100.0f);
-    prefs.putFloat("p0", seaLevelPressure);
-    altitudeFiltered = ascentAnchor = gradeAnchor = NAN;
-    wasRunning = false;
-    slope = 0;
-}
 void resetBarometerRide() {
     ascentMeters = 0;
     wasRunning = false;
