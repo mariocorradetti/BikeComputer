@@ -5,6 +5,7 @@
 void resetRide()
 {
     rideRunning = false;
+    rideReset = true;
 
     rideTimeMs = 0;
     distanceKm = 0.0;
