@@ -46,6 +46,7 @@ enum Screen {
 extern Adafruit_ILI9341 tft;
 extern Screen currentScreen;
 extern bool rideRunning;
+extern bool rideReset;
 extern float speedKmh, distanceKm, gpsAltitude, baroAltitude;
 extern float temperature, pressure, slope, batteryVoltage, batteryPercent;
 extern unsigned long rideTimeMs, lastUpdate, lastTouchTime;
