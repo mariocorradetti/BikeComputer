@@ -25,10 +25,14 @@ public class MainActivity extends Activity {
     private TextView status, values;
     private Button connect;
     private boolean scanning;
+    private SessionStore sessions;
+    private Button record, pause, finish, history;
+    private boolean storageErrorShown;
     private int scanGeneration;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        sessions = new SessionStore(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 48, 32, 32);
@@ -50,6 +54,25 @@ public class MainActivity extends Activity {
         values.setTextSize(24);
         values.setText("Velocità: --\nDistanza: --\nTempo: --\nQuota: --\nPendenza: --");
         layout.addView(values);
+        record = new Button(this); record.setText("Avvia uscita");
+        pause = new Button(this); pause.setText("Pausa");
+        finish = new Button(this); finish.setText("Termina uscita");
+        history = new Button(this); history.setText("Storico uscite");
+        layout.addView(record); layout.addView(pause); layout.addView(finish); layout.addView(history);
+        record.setOnClickListener(v -> {
+            try { sessions.start(); storageErrorShown = false; updateSessionButtons(); }
+            catch (Exception e) { storageError(e); }
+        });
+        pause.setOnClickListener(v -> {
+            try { if (sessions.paused()) sessions.resume(); else sessions.pause(); updateSessionButtons(); }
+            catch (Exception e) { storageError(e); }
+        });
+        finish.setOnClickListener(v -> {
+            try { sessions.finish(); updateSessionButtons(); showHistory(); }
+            catch (Exception e) { storageError(e); }
+        });
+        history.setOnClickListener(v -> showHistory());
+        updateSessionButtons();
         setContentView(layout);
     }
 
@@ -138,9 +161,47 @@ public class MainActivity extends Activity {
             long seconds = Integer.toUnsignedLong(b.getInt()) / 1000;
             float altitude = b.getFloat(), grade = b.getFloat();
             String display = String.format(Locale.ITALY, "Velocità: %.1f km/h\nDistanza: %.2f km\nTempo: %02d:%02d:%02d\nQuota: %.1f m\nPendenza: %.1f %%", speed, distance, seconds/3600, seconds/60%60, seconds%60, altitude, grade);
-            runOnUiThread(() -> { if (g == gatt) values.setText(display); });
+            runOnUiThread(() -> { if (g == gatt) { values.setText(display); try { sessions.sample(speed, distance, altitude, grade); } catch (Exception e) { if (!storageErrorShown) storageError(e); } } });
         }
     };
+
+    private void updateSessionButtons() {
+        record.setEnabled(!sessions.recording());
+        pause.setEnabled(sessions.recording());
+        finish.setEnabled(sessions.recording());
+        pause.setText(sessions.paused() ? "Riprendi" : "Pausa");
+    }
+    private void storageError(Exception e) {
+        storageErrorShown = true;
+        Toast.makeText(this, "Errore salvataggio: " + e.getMessage(), Toast.LENGTH_LONG).show();
+    }
+    private void showHistory() {
+        java.util.List<org.json.JSONObject> list = sessions.list();
+        if (list.isEmpty()) {
+            new android.app.AlertDialog.Builder(this).setTitle("Storico uscite")
+                .setMessage("Nessuna uscita salvata").setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] labels = new String[list.size()];
+        java.text.DateFormat fmt = java.text.DateFormat.getDateTimeInstance();
+        for (int i = 0; i < list.size(); i++) {
+            org.json.JSONObject o = list.get(i);
+            labels[i] = fmt.format(new java.util.Date(o.optLong("start"))) +
+                String.format(Locale.ITALY, " - %.2f km", o.optDouble("distanceKm"));
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("Storico uscite").setItems(labels, (d, i) -> {
+            org.json.JSONObject o = list.get(i);
+            long sec = o.optLong("durationMs") / 1000;
+            String detail = String.format(Locale.ITALY,
+                "Distanza: %.2f km\\nDurata: %02d:%02d:%02d\\nMedia campioni: %.1f km/h\\nMassima: %.1f km/h\\nCampioni: %d%s",
+                o.optDouble("distanceKm"), sec/3600, sec/60%60, sec%60,
+                o.optDouble("averageSpeedKmh"), o.optDouble("maxSpeedKmh"),
+                o.optJSONArray("samples") == null ? 0 : o.optJSONArray("samples").length(),
+                o.has("end") ? "" : "\\nSessione non terminata");
+            new android.app.AlertDialog.Builder(this).setTitle(labels[i]).setMessage(detail)
+                .setPositiveButton("OK", null).show();
+        }).setNegativeButton("Chiudi", null).show();
+    }
 
     private void stopConnection() {
         if (scanning && scanner != null) scanner.stopScan(scanCallback);
