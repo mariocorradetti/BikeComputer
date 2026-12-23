@@ -58,6 +58,12 @@ void loop()
         Serial.printf("[BikeComputer] Firmware attivo - uptime: %lu s\n", now / 1000);
     }
 
+    static unsigned long lastStorageDiagnostic = 0;
+    if (now - lastStorageDiagnostic >= 15000) {
+        lastStorageDiagnostic = now;
+        reportStorage();
+    }
+
     int x, y;
 
     bool pressed = readTouch(x, y);
