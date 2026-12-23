@@ -116,3 +116,15 @@ La dashboard scura mostra velocità, distanza, tempo, quota, pendenza e ambiente
 ## Convenzioni di sviluppo
 
 Commentare in italiano lo scopo dei moduli, le unità di misura, le interfacce e le decisioni non ovvie. Aggiornare questo README insieme a ogni nuova funzionalità, distinguendo dati reali, simulati e funzionalità pianificate.
+
+## Diagnostica e archiviazione locale
+
+In Setup il display mostra flash, PSRAM rilevata, spazio LittleFS libero e destinazione attiva. La porta seriale a 115200 baud riporta anche heap, partizione firmware e capacità dei filesystem montati. La PSRAM non è memoria persistente.
+
+Il firmware prova a montare LittleFS senza formattare automaticamente. Se il filesystem non è inizializzato, la diagnostica indica FS non montato: serve una procedura di inizializzazione esplicita, che può cancellare dati. La memoria flash totale non coincide con lo spazio per le attività.
+
+Registrazione sperimentale: durante START vengono scritti campioni CSV a circa 1 Hz in /rides/ride_NNNN.csv; pausa e ripresa mantengono lo stesso file, RESET chiude la sessione. I dati sono ancora in parte simulati. Il flush è periodico: in caso di spegnimento improvviso gli ultimi campioni possono andare persi. Non è ancora implementata la sincronizzazione dei file con l'app.
+
+### microSD opzionale
+
+La scheda SD viene rilevata all'avvio solo se è configurato un lettore SPI compatibile. Per default BIKE_SD_CS=-1 (nessun pin assegnato): non vengono provati GPIO a caso. Il display usa già SPI SCLK=12, MOSI=11, MISO=13; un lettore compatibile può condividere il bus con un CS separato, dopo verifica dello schema della scheda e dei livelli elettrici. Impostare BIKE_SD_CS in include/storage.h (o tramite build_flags) al GPIO effettivo del lettore. Se il mount riesce, la SD ha priorità; altrimenti si usa LittleFS se disponibile. Riavviare dopo inserimento/rimozione: hot-plug non supportato. Nessuna formattazione automatica. Prima di assegnare i pin occorre identificare il modello esatto della scheda display e del lettore.
