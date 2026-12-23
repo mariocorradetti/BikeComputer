@@ -19,6 +19,19 @@ public final class SessionStore {
     public SessionStore(Context context) {
         dir = new File(context.getFilesDir(), "sessions");
         if (!dir.exists()) dir.mkdirs();
+        // Recupera l'ultima uscita incompleta in pausa.
+        for (JSONObject o : list()) {
+            if (o.has("end")) continue;
+            current = o; paused = true;
+            elapsed = o.optLong("durationMs");
+            distance = (float)o.optDouble("distanceKm", 0);
+            maxSpeed = (float)o.optDouble("maxSpeedKmh", 0);
+            JSONArray samples = o.optJSONArray("samples");
+            count = samples == null ? 0 : samples.length();
+            speedSum = o.optDouble("averageSpeedKmh", 0) * count;
+            lastDistance = Float.NaN;
+            break;
+        }
     }
     public boolean recording() { return current != null; }
     public boolean paused() { return paused; }
