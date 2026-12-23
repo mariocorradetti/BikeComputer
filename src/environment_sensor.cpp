@@ -1,7 +1,6 @@
 #include <Arduino.h>
 #include "bike_computer.h"
 #include "environment_sensor.h"
-#include <Preferences.h>
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
 #include <Adafruit_BME280.h>
@@ -9,7 +8,6 @@
 bool environmentValid = false;
 float humidity = NAN, ascentMeters = 0, seaLevelPressure = 1013.25f;
 namespace {
-Preferences prefs;
 float altitudeFiltered = NAN, ascentAnchor = NAN, gradeAnchor = NAN, gradeDistance = 0;
 bool wasRunning = false;
 void invalidateEnvironment() {
@@ -18,9 +16,13 @@ void invalidateEnvironment() {
     altitudeFiltered = ascentAnchor = gradeAnchor = NAN;
     wasRunning = false;
 }
+// Quota barometrica in metri da pressione in hPa, atmosfera standard.
+// Il riferimento fisso non e una calibrazione meteo: potra essere rivisto con il GPS.
 float altitudeFromPressure(float p) {
     return 44330.0f * (1.0f - powf(p / seaLevelPressure, 0.19029495f));
 }
+// Filtro esponenziale (alpha 0,25); quota e pendenza restano stime.
+// Il dislivello cresce per incrementi >= 3 m; la pendenza usa almeno 10 m di percorso.
 void updateBarometer(float p) {
     float altitude = altitudeFromPressure(p);
     if (!isfinite(altitude)) return;
@@ -65,6 +67,7 @@ int readChipId(uint8_t address)
     return Wire.read();
 }
 
+// Identifica il chip tramite ID, non solo tramite indirizzo I2C.
 void detectSensor()
 {
     const uint8_t addresses[] = {0x76, 0x77};
@@ -95,7 +98,6 @@ void detectSensor()
 
 void initEnvironmentSensor()
 {
-    prefs.begin("barometer", false);
     seaLevelPressure = 1013.25f;
     detectSensor();
     lastRead = millis();
