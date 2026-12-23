@@ -14,7 +14,8 @@ static bool collecting=false, recording=false, fsOK=false;
 static File logFile;
 static uint32_t started=0, lastSample=0, lastGga=0;
 static int satellites=-1, fixQuality=-1;
-static float hdop=NAN, lat=NAN, lon=NAN, altitude=NAN;
+static float hdop=NAN, altitude=NAN;
+static double lat=NAN, lon=NAN;
 static const char* const path="/gps_diagnostic.csv";
 static constexpr uint32_t maxBytes=128*1024;
 
@@ -64,10 +65,10 @@ inline void commands() {
 }
 // GGA fields: time, latitude, N/S, longitude, E/W, fix, satellites, HDOP, altitude.
 // Empty fields remain invalid; never present a stale position as a valid fix.
-inline float coordinate(const char* s, const char* hemisphere) {
+inline double coordinate(const char* s, const char* hemisphere) {
     if(!s || !*s || !hemisphere || !*hemisphere) return NAN;
-    float v=atof(s); int degrees=(int)(v/100);
-    float result=degrees+(v-degrees*100)/60;
+    double v=atof(s); int degrees=(int)(v/100);
+    double result=degrees+(v-degrees*100)/60;
     if(*hemisphere=='S'||*hemisphere=='W') result=-result;
     return result;
 }
