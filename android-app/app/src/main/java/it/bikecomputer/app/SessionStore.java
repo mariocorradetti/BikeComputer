@@ -36,6 +36,7 @@ public final class SessionStore {
     public boolean recording() { return current != null; }
     public boolean paused() { return paused; }
     public void start() throws Exception {
+        if (recording()) return;
         current = new JSONObject();
         current.put("id", java.util.UUID.randomUUID().toString());
         current.put("start", System.currentTimeMillis());
