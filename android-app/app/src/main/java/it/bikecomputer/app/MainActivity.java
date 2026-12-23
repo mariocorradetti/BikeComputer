@@ -25,7 +25,8 @@ public class MainActivity extends Activity {
     private static final UUID CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private BluetoothLeScanner scanner;
     private BluetoothGatt gatt;
-    private TextView status, values, environment;
+    private TextView status;
+    private Dashboard dashboard;
     private Button connect;
     private boolean scanning;
     private SessionStore sessions;
@@ -39,36 +40,18 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         sessions = new SessionStore(this);
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(32, 48, 32, 32);
-        TextView title = new TextView(this);
-        title.setText("BikeComputer");
-        title.setTextSize(32);
-        layout.addView(title);
-        status = new TextView(this);
-        status.setText("Disconnesso");
-        layout.addView(status);
-        connect = new Button(this);
-        connect.setText("Connetti");
+        dashboard = new Dashboard(this);
+        status = dashboard.status;
+        connect = dashboard.connect;
+        history = dashboard.history;
+        getWindow().setStatusBarColor(Dashboard.BG);
+        getWindow().setNavigationBarColor(Dashboard.BG);
         connect.setOnClickListener(v -> {
             if (gatt != null || scanning) stopConnection();
             else requestConnection();
         });
-        layout.addView(connect);
-        values = new TextView(this);
-        values.setTextSize(24);
-        values.setText("Velocità: --\nDistanza: --\nTempo: --\nQuota: --\nPendenza: --");
-        layout.addView(values);
-        environment = new TextView(this); environment.setText("Ambiente: --"); environment.setTextSize(20); layout.addView(environment);
-        record = new Button(this); record.setText("Avvia uscita");
-        pause = new Button(this); pause.setText("Pausa");
-        finish = new Button(this); finish.setText("Termina uscita");
-        history = new Button(this); history.setText("Storico uscite");
-        // Avvio, pausa e ripresa sono comandati dal ciclocomputer.
-        TextView sync = new TextView(this);
-        sync.setText("Registrazione automatica via BikeComputer");
-        layout.addView(sync); layout.addView(history);
+        // I comandi di registrazione restano sul ciclocomputer.
+        record = new Button(this); pause = new Button(this); finish = new Button(this);
         record.setOnClickListener(v -> {
             try { sessions.start(); storageErrorShown = false; updateSessionButtons(); }
             catch (Exception e) { storageError(e); }
@@ -88,7 +71,8 @@ public class MainActivity extends Activity {
         history.setOnClickListener(v -> showHistory());
         updateSessionButtons();
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(layout);
+        scroll.setBackgroundColor(Dashboard.BG);
+        scroll.addView(dashboard.root);
         setContentView(scroll);
     }
 
@@ -189,8 +173,7 @@ public class MainActivity extends Activity {
                     envTemp = valid ? t : Float.NaN; envPressure = valid ? p : Float.NaN;
                     envHumidity = valid ? h : Float.NaN; envAscent = valid ? a : Float.NaN;
                     envTime = android.os.SystemClock.elapsedRealtime();
-                    environment.setText(valid ? String.format(Locale.ITALY,
-                        "Ambiente: %.1f C\nPressione: %.1f hPa\nUmidità: %.1f %%\nSalita: %.0f m", t, p, h, a) : "Ambiente: offline");
+                    dashboard.environment(envTemp, envPressure, envHumidity, envAscent);
                 });
                 return;
             }
@@ -204,7 +187,7 @@ public class MainActivity extends Activity {
             long seconds = rideTime / 1000;
             float altitude = b.getFloat(), grade = b.getFloat();
             String display = String.format(Locale.ITALY, "Velocità: %.1f km/h\nDistanza: %.2f km\nTempo: %02d:%02d:%02d\nQuota: %.1f m\nPendenza: %.1f %%", speed, distance, seconds/3600, seconds/60%60, seconds%60, altitude, grade);
-            runOnUiThread(() -> { if (g == gatt) { values.setText(display); try {
+            runOnUiThread(() -> { if (g == gatt) { dashboard.ride(speed, distance, seconds, altitude, grade); try {
                 // Un reset chiude l'uscita; un nuovo avvio ne crea una nuova.
                 if (reset || (receivedState && rideTime < lastRideTime)) {
                     if (sessions.recording()) {
@@ -304,7 +287,7 @@ public class MainActivity extends Activity {
     private void pauseOnDisconnect() {
         receivedState = false; lastRideTime = -1;
         envTime = 0; envTemp = envPressure = envHumidity = envAscent = Float.NaN;
-        if (environment != null) environment.setText("Ambiente: offline");
+        if (dashboard != null) dashboard.clear();
         try { if (sessions.recording() && !sessions.paused()) sessions.pause(); }
         catch (Exception e) { storageError(e); }
         updateSessionButtons();
