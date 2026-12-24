@@ -14,6 +14,8 @@ static bool collecting=false, recording=false, fsOK=false;
 static File logFile;
 static uint32_t started=0, lastSample=0, lastGga=0;
 static int satellites=-1, fixQuality=-1;
+static uint32_t firstFixMs=0;
+static bool firstFixSeen=false;
 static float hdop=NAN, altitude=NAN;
 static double lat=NAN, lon=NAN;
 static const char* const path="/gps_diagnostic.csv";
@@ -86,6 +88,7 @@ inline void parseGga(const char* src) {
     if(fixQuality>0) {
         lat=coordinate(fields[2],fields[3]); lon=coordinate(fields[4],fields[5]);
         altitude=*fields[9]?atof(fields[9]):NAN;
+        if(!firstFixSeen && isfinite(lat) && isfinite(lon)) { firstFixMs=millis(); firstFixSeen=true; }
     }
 }
 inline bool fresh() { return lastGga && millis()-lastGga<3000; }
@@ -98,7 +101,7 @@ inline void update() {
         if(!collecting) continue;
         if(c=='\n') {
             line[used]=0; parseGga(line);
-            Serial.print("[GPS NMEA] "); Serial.println(line);
+            // Raw NMEA logging disabled to avoid blocking the main loop.
             ++lines; collecting=false;
         } else if(c!='\r') {
             if(used<sizeof(line)-1) line[used++]=c;
