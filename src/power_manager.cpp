@@ -28,7 +28,9 @@ void notifyDisplayInteraction()
 void updatePowerManager()
 {
     // La sottrazione unsigned gestisce anche il rollover di millis().
-    if (displayOn && millis() - lastActivity >= DISPLAY_IDLE_TIMEOUT_MS)
+    // Temporarily disable display standby for GPS diagnostics.
+    constexpr bool AUTO_DISPLAY_STANDBY = false;
+    if (AUTO_DISPLAY_STANDBY && displayOn && millis() - lastActivity >= DISPLAY_IDLE_TIMEOUT_MS)
     {
         digitalWrite(TFT_BL, LOW);
         displayOn = false;
