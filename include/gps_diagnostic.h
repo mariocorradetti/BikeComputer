@@ -129,43 +129,9 @@ inline void update() {
         if(c=='$') { used=0; collecting=true; }
         if(!collecting) continue;
         if(c=='\n') {
-            line[used]=0; if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) ++ggaCount;
-            // Capture any talker ID, even if the diagnostic parser does not support it.
-            if(strlen(line)>=7 && line[0]=='
-            parseGga(line); parseGsv(line);
-            // Raw NMEA logging disabled to avoid blocking the main loop.
-            ++lines; collecting=false;
-        } else if(c!='\r') {
-            if(used<sizeof(line)-1) line[used++]=c;
-            else { collecting=false; used=0; ++overflowCount; }
-        }
-    }
-    uint32_t now=millis();
-    if(recording && now-lastSample>=1000) {
-        lastSample=now;
-        if(!lastByte || now-lastByte>3000) { satellites=fixQuality=-1; hdop=lat=lon=altitude=NAN; }
-        logFile.printf("%lu,%d,%d,",(unsigned long)(now-started),satellites,fixQuality);
-        if(isfinite(hdop)) logFile.printf("%.2f",hdop);
-        logFile.print(',');
-        if(isfinite(lat)) logFile.printf("%.7f",lat);
-        logFile.print(',');
-        if(isfinite(lon)) logFile.printf("%.7f",lon);
-        logFile.print(',');
-        if(isfinite(altitude)) logFile.printf("%.2f",altitude);
-        logFile.println(); logFile.flush();
-        if(logFile.getWriteError() || logFile.size()>=maxBytes) {
-            stopLog(); Serial.println("[GPS] Recording stopped: limit or write error");
-        }
-    }
-    if(now-lastReport>=5000) {
-        lastReport=now;
-        Serial.printf("[GPS] bytes=%lu lines=%lu UART=%s sats=%d fix=%d\n",
-            (unsigned long)bytes,(unsigned long)lines,
-            bytes && now-lastByte<3000?"RX attivo":"nessun dato recente",satellites,fixQuality);
-    }
-}
-}
- && line[6]==',') {
+            line[used]=0;
+            if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) ++ggaCount;
+            if(strlen(line)>=7 && line[0]==0x24 && line[6]==',') {
                 if(!strncmp(line+3,"GGA,",4)) strlcpy(rawGga,line,sizeof(rawGga));
                 if(!strncmp(line+3,"GSV,",4)) strlcpy(rawGsv,line,sizeof(rawGsv));
             }
@@ -202,3 +168,4 @@ inline void update() {
     }
 }
 }
+
