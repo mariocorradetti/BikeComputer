@@ -239,39 +239,14 @@ void drawDashboard()
 // MAP SCREEN
 // =======================
 
+void renderOfflineMap();
 void updateGpsMap()
 {
     static unsigned long last = 0;
     unsigned long now = millis();
-    if (now - last < 500 && last != 0) return;
+    if (last && now - last < 3000) return;
     last = now;
-    tft.fillRect(0, 38, SCREEN_W, 225, BG_COLOR);
-    bool fresh = gpsFresh();
-    bool fix = gpsHasFix();
-    char buf[40];
-    drawCenteredText(fix ? "FIX GPS OK" : (fresh ? "RICERCA SATELLITI" : "GPS: NO DATA"),
-                     120, 45, 2, fix ? GREEN_COLOR : YELLOW_COLOR);
-    drawCenteredText("Satelliti agganciati", 120, 72, 1, GRAY_COLOR);
-    if (fresh && gpsSatellites() >= 0)
-        snprintf(buf, sizeof(buf), "%d", gpsSatellites());
-    else snprintf(buf, sizeof(buf), "--");
-    drawCenteredText(buf, 120, 85, 3, WHITE_COLOR);
-    drawCenteredText("LATITUDINE", 120, 117, 1, GRAY_COLOR);
-    if (fix) snprintf(buf, sizeof(buf), "%.6f", gpsLatitude());
-    else snprintf(buf, sizeof(buf), "--");
-    drawCenteredText(buf, 120, 130, 2, WHITE_COLOR);
-    drawCenteredText("LONGITUDINE", 120, 156, 1, GRAY_COLOR);
-    if (fix) snprintf(buf, sizeof(buf), "%.6f", gpsLongitude());
-    else snprintf(buf, sizeof(buf), "--");
-    drawCenteredText(buf, 120, 169, 2, WHITE_COLOR);
-    if (fix && isfinite(gpsAltitudeValue()))
-        snprintf(buf, sizeof(buf), "ALT %.1f m", gpsAltitudeValue());
-    else snprintf(buf, sizeof(buf), "ALT --");
-    drawCenteredText(buf, 120, 200, 1, CYAN_COLOR);
-    if (fresh && isfinite(gpsHdop()))
-        snprintf(buf, sizeof(buf), "HDOP %.2f", gpsHdop());
-    else snprintf(buf, sizeof(buf), "HDOP --");
-    drawCenteredText(buf, 120, 218, 1, CYAN_COLOR);
+    renderOfflineMap();
 }
 
 void drawMap()
