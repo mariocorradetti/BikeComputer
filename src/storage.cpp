@@ -339,7 +339,12 @@ static void abortMapUpload() {
     mapTarget = "";
 }
 static bool validMapName(const String& name) {
-    if (name == "metadata.json") return true;
+    if (name == "metadata.json" || name == "pyramid.json") return true;
+    for (unsigned z=0; z<4; ++z) {
+        unsigned n=1U<<z;
+        for (unsigned y=0;y<n;++y) for (unsigned x=0;x<n;++x)
+            if (name == String("z")+String(z)+"_"+String(x)+"_"+String(y)+".png") return true;
+    }
     for (unsigned y = 0; y < 8; ++y)
         for (unsigned x = 0; x < 8; ++x)
             if (name == String(x) + "_" + String(y) + ".png") return true;
