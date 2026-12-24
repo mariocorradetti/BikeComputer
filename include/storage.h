@@ -27,3 +27,5 @@ bool listRideFile(unsigned index, RideFileInfo& info);
 size_t readRideFile(const char* name, uint32_t offset, uint8_t* data, size_t length);
 // Cancella solo se dimensione e CRC coincidono con il file sul dispositivo.
 bool acknowledgeRideFile(const char* name, uint32_t size, uint32_t crc32);
+
+void handleStorageSerial();
