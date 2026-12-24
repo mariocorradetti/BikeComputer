@@ -28,10 +28,7 @@ void notifyDisplayInteraction()
 void updatePowerManager()
 {
     // La sottrazione unsigned gestisce anche il rollover di millis().
-    // GPS diagnostic session: keep the display on while acquiring a fix.
-    // Restore the idle timeout after the outdoor test.
-    constexpr bool AUTO_DISPLAY_STANDBY = false;
-    if (AUTO_DISPLAY_STANDBY && displayOn && millis() - lastActivity >= DISPLAY_IDLE_TIMEOUT_MS)
+    if (displayOn && millis() - lastActivity >= DISPLAY_IDLE_TIMEOUT_MS)
     {
         digitalWrite(TFT_BL, LOW);
         displayOn = false;
