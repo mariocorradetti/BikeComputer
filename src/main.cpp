@@ -174,3 +174,8 @@ uint32_t gpsGsvCount() { return BikeGps::gsvCount; }
 uint32_t gpsOverflowCount() { return BikeGps::overflowCount; }
 
 int gpsSatelliteSnr(int prn) { return BikeGps::gsvFresh() && prn>=1 && prn<=32 ? BikeGps::snr[prn] : -1; }
+
+// Copies of the most recently received original NMEA sentences.
+void gpsRawSentence(bool gsv, char* out, size_t size) {
+    strlcpy(out, gsv ? BikeGps::rawGsv : BikeGps::rawGga, size);
+}
