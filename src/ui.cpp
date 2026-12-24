@@ -240,6 +240,8 @@ void drawDashboard()
 // =======================
 
 void renderOfflineMap();
+int getMapZoom();
+void drawMapZoomControls();
 void updateGpsMap()
 {
     static unsigned long last = 0;
@@ -247,6 +249,15 @@ void updateGpsMap()
     if (last && now - last < 3000) return;
     last = now;
     renderOfflineMap();
+    drawMapZoomControls();
+}
+
+void drawMapZoomControls() {
+    drawButton(3, 270, 42, 40, "-", CYAN_COLOR);
+    drawButton(49, 270, 42, 40, "+", CYAN_COLOR);
+    tft.fillRect(95, 270, 44, 40, PANEL_COLOR);
+    char label[8]; snprintf(label, sizeof(label), "Z%d", getMapZoom());
+    drawCenteredText(label, 117, 283, 2, WHITE_COLOR);
 }
 
 void drawMap()
@@ -264,10 +275,8 @@ void drawMap()
     // GPS diagnostic page: live values are refreshed in updateGpsMap().
     updateGpsMap();
 
-    drawButton(
-        35, 270, 170, 40,
-        "BACK", CYAN_COLOR
-    );
+    drawButton(145, 270, 92, 40, "BACK", CYAN_COLOR);
+    drawMapZoomControls();
 }
 
 // =======================
