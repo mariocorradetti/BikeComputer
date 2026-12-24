@@ -1,4 +1,4 @@
-"""Upload generated map tiles over USB to the ESP32 SD card."""
+﻿"""Upload generated map tiles over USB to the ESP32 SD card."""
 from pathlib import Path
 import time
 import zlib
@@ -36,8 +36,8 @@ def main():
             for i, path in enumerate(files, 1):
                 data = path.read_bytes()
                 command(f"MAP_BEGIN {path.name} {len(data)}")
-                for offset in range(0, len(data), 128):
-                    command("MAP_DATA " + data[offset:offset+128].hex())
+                for offset in range(0, len(data), 64):
+                    command("MAP_DATA " + data[offset:offset+64].hex())
                 command(f"MAP_END {zlib.crc32(data):08x}")
                 print(f"[{i}/{len(files)}] {path.name} OK", flush=True)
         except Exception:
@@ -51,3 +51,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
