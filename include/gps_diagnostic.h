@@ -18,6 +18,7 @@ static uint32_t ggaCount=0, gsvCount=0, overflowCount=0;
 static uint32_t gsvLast=0, gsvCycle=0;
 static int visible=-1, snr[33], pendingSnr[33];
 static bool gsvActive=false;
+static char rawGga[160]={}, rawGsv[160]={};
 static uint32_t firstFixMs=0;
 static bool firstFixSeen=false;
 static float hdop=NAN, altitude=NAN;
@@ -128,7 +129,9 @@ inline void update() {
         if(c=='$') { used=0; collecting=true; }
         if(!collecting) continue;
         if(c=='\n') {
-            line[used]=0; if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) ++ggaCount; parseGga(line); parseGsv(line);
+            line[used]=0; if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) { ++ggaCount; strlcpy(rawGga,line,sizeof(rawGga)); }
+            if(!strncmp(line,"$GPGSV,",7)) strlcpy(rawGsv,line,sizeof(rawGsv));
+            parseGga(line); parseGsv(line);
             // Raw NMEA logging disabled to avoid blocking the main loop.
             ++lines; collecting=false;
         } else if(c!='\r') {
