@@ -189,3 +189,9 @@ inline void update() {
 }
 }
 
+
+// Read-only counters for BLE diagnostics.
+inline uint32_t gpsChecksumOk() { return BikeGps::checksumOK; }
+inline uint32_t gpsChecksumBad() { return BikeGps::checksumBad; }
+inline uint32_t gpsChecksumMissing() { return BikeGps::checksumMissing; }
+inline uint32_t gpsRxBytes() { return BikeGps::bytes; }
