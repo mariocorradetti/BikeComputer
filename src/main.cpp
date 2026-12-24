@@ -107,6 +107,7 @@ void setup()
 
 void loop()
 {
+    handleStorageSerial();
     BikeGps::update();
     if (currentScreen == MAP_SCREEN) updateGpsMap();
 
