@@ -20,6 +20,10 @@ public class MainActivity extends Activity {
     private static final UUID SERVICE = UUID.fromString("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID DATA = UUID.fromString("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID GPS = UUID.fromString("7e8a0006-6f43-4b9e-9f62-4b696b65434f");
+    private static final UUID GPS_DIAG = UUID.fromString("7e8a0007-6f43-4b9e-9f62-4b696b65434f");
+    private TextView gpsDiagView;
+    private String gpsDiagText="Diagnostica GPS non disponibile";
+    private long gpsDiagTime;
     private LiveMap liveMap;
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
     private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
@@ -227,6 +231,10 @@ public class MainActivity extends Activity {
                 records.addView(dashboard.label(Double.isFinite(highest)?String.format(Locale.ITALY,"Quota massima: %.0f m",highest):"Quota massima: —",16,Dashboard.TEXT));
                 content.addView(records,dashboard.params(-1,-2,10));
             } else {
+                content.addView(dashboard.label("Diagnostica GPS",20,Dashboard.TEXT));
+                gpsDiagView=dashboard.label(gpsDiagText,16,Dashboard.TEXT);
+                content.addView(gpsDiagView);
+                content.addView(dashboard.label("Tempo primo fix dall'avvio del dispositivo. HDOP più basso indica geometria migliore.",13,Dashboard.MUTED));
                 content.addView(dashboard.label("Connessione Bluetooth",20,Dashboard.TEXT));
                 content.addView(dashboard.label("La connessione è gestita dalla dashboard.",15,Dashboard.MUTED));
                 Button open=dashboard.button("Vai alla dashboard",true);
@@ -322,6 +330,16 @@ public class MainActivity extends Activity {
         if(!g.writeDescriptor(d)) subscribeArchive(g);
     }
 
+    private void subscribeGpsDiagnostic(BluetoothGatt g) {
+        BluetoothGattService svc=g.getService(SERVICE);
+        BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(GPS_DIAG);
+        if(c==null || !g.setCharacteristicNotification(c,true)) { subscribeArchive(g); return; }
+        BluetoothGattDescriptor d=c.getDescriptor(CCC);
+        if(d==null) { subscribeArchive(g); return; }
+        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        if(!g.writeDescriptor(d)) subscribeArchive(g);
+    }
+
     private void subscribeArchive(BluetoothGatt g) {
         BluetoothGattService svc=g.getService(SERVICE);
         BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(RideSync.REPLY);
@@ -350,7 +368,7 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { if(g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { if(g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
@@ -362,6 +380,18 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> rideSync.received(g,copy)); return;
             }
             if (data == null || data.length != 20) return;
+            if (GPS_DIAG.equals(c.getUuid())) {
+                ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+                long uptime=Integer.toUnsignedLong(b.getInt()), first=Integer.toUnsignedLong(b.getInt());
+                float hdop=b.getFloat(); int quality=b.getInt(), flags=b.getInt();
+                String message=String.format(Locale.ITALY,
+                    "Avvio: %.1f s\nPrimo fix: %s\nStato: %s\nQualità fix: %s\nHDOP: %s",
+                    uptime/1000.0, first==0xffffffffL?"in attesa":String.format(Locale.ITALY,"%.1f s",first/1000.0),
+                    (flags&2)!=0?"Fix valido":(flags&1)!=0?"Ricerca satelliti":"Nessun GGA recente",
+                    quality<0?"—":String.valueOf(quality), Float.isFinite(hdop)?String.format(Locale.ITALY,"%.2f",hdop):"—");
+                runOnUiThread(() -> { if(g==gatt) { gpsDiagText=message; gpsDiagTime=android.os.SystemClock.elapsedRealtime(); if(gpsDiagView!=null) gpsDiagView.setText(message); } });
+                return;
+            }
             if (GPS.equals(c.getUuid())) {
                 ByteBuffer gps=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 double lat=gps.getDouble(), lon=gps.getDouble(); int flags=gps.getInt();
@@ -491,6 +521,8 @@ public class MainActivity extends Activity {
 
     private void pauseOnDisconnect() {
         archiveReady=false;
+        gpsDiagText="Diagnostica GPS non disponibile"; gpsDiagTime=0;
+        if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText);
         liveMap.disconnected();
         if(rideSync!=null) rideSync.cancel();
         if(page==1 && syncButton!=null) syncButton.setEnabled(true);
