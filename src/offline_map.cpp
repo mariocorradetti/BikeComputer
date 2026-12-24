@@ -12,6 +12,9 @@ PNG png;
 uint16_t line[256];
 struct View { int left, top; };
 constexpr int Y0 = 35, Y1 = 263;
+int mapZoom = 3;
+void changeMapZoom(int delta) { mapZoom = constrain(mapZoom + delta, 0, 3); }
+int getMapZoom() { return mapZoom; }
 constexpr double LAT0 = 41.778, LON0 = 14.111;
 constexpr double MDEG = 111320.0;
 constexpr double PI_D = 3.141592653589793;
@@ -44,7 +47,7 @@ int drawLine(PNGDRAW* d) {
 }
 bool tile(int tx, int ty, int left, int top) {
     char path[64];
-    snprintf(path, sizeof(path), "/maps/detail/%d_%d.png", tx, ty);
+    snprintf(path, sizeof(path), "/maps/detail/z%d_%d_%d.png", mapZoom, tx, ty);
     if (png.open(path, openTile, closeTile, readTile, seekTile, drawLine) != PNG_SUCCESS) return false;
     bool ok = false;
     if (png.getWidth() == 256 && png.getHeight() == 256) {
@@ -61,10 +64,12 @@ void renderOfflineMap() {
     double lat = fix ? gpsLatitude() : LAT0;
     double lon = fix ? gpsLongitude() : LON0;
     // Local equirectangular projection; north is at the top.
-    double px = 1024.0 + (lon - LON0) * M_PER_LON * 2048.0 / 25000.0;
-    double py = 1024.0 - (lat - LAT0) * MDEG * 2048.0 / 25000.0;
+    int pixels = 256 << mapZoom;
+    int count = 1 << mapZoom;
+    double px = pixels / 2.0 + (lon - LON0) * M_PER_LON * pixels / 5000.0;
+    double py = pixels / 2.0 - (lat - LAT0) * MDEG * pixels / 5000.0;
     tft.fillRect(0, Y0, SCREEN_W, Y1-Y0, BG_COLOR);
-    bool inside = px >= 0 && px < 2048 && py >= 0 && py < 2048;
+    bool inside = px >= 0 && px < pixels && py >= 0 && py < pixels;
     if (!inside) {
         drawCenteredText("FUORI MAPPA", 120, 130, 2, YELLOW_COLOR);
         return;
@@ -72,7 +77,7 @@ void renderOfflineMap() {
     int ox = SCREEN_W/2 - (int)lround(px);
     int oy = (Y0+Y1)/2 - (int)lround(py);
     bool any = false;
-    for (int ty=0; ty<8; ++ty) for (int tx=0; tx<8; ++tx) {
+    for (int ty=0; ty<count; ++ty) for (int tx=0; tx<count; ++tx) {
         int x=ox+tx*256, y=oy+ty*256;
         if (x >= SCREEN_W || x+256 <= 0 || y >= Y1 || y+256 <= Y0) continue;
         any |= tile(tx, ty, x, y);
