@@ -166,3 +166,9 @@ void loop()
 
     delay(20);
 }
+int gpsVisible() { return BikeGps::gsvFresh() ? BikeGps::visible : -1; }
+int gpsMaxSnr() { return BikeGps::maxSnr(); }
+int gpsTrackedSnr() { return BikeGps::trackedSnr(); }
+uint32_t gpsGgaCount() { return BikeGps::ggaCount; }
+uint32_t gpsGsvCount() { return BikeGps::gsvCount; }
+uint32_t gpsOverflowCount() { return BikeGps::overflowCount; }
