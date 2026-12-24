@@ -172,3 +172,5 @@ int gpsTrackedSnr() { return BikeGps::trackedSnr(); }
 uint32_t gpsGgaCount() { return BikeGps::ggaCount; }
 uint32_t gpsGsvCount() { return BikeGps::gsvCount; }
 uint32_t gpsOverflowCount() { return BikeGps::overflowCount; }
+
+int gpsSatelliteSnr(int prn) { return BikeGps::gsvFresh() && prn>=1 && prn<=32 ? BikeGps::snr[prn] : -1; }
