@@ -319,6 +319,88 @@ static void formatSD() {
     Serial.printf("[SD] Remount: %s\n", sdReady ? "YES" : "NO");
 }
 
+// USB map upload: only fixed tile names and metadata under /maps/detail.
+static File mapUpload;
+static String mapTarget;
+static uint32_t mapExpectedSize = 0, mapWritten = 0, mapCrc = 0xffffffffUL;
+static void abortMapUpload() {
+    if (mapUpload) mapUpload.close();
+    if (sdReady && SD_MMC.exists("/maps/upload.part")) SD_MMC.remove("/maps/upload.part");
+    mapTarget = "";
+}
+static bool validMapName(const String& name) {
+    if (name == "metadata.json") return true;
+    for (unsigned y = 0; y < 8; ++y)
+        for (unsigned x = 0; x < 8; ++x)
+            if (name == String(x) + "_" + String(y) + ".png") return true;
+    return false;
+}
+static void mapCommand(const String& cmd) {
+    if (!sdReady || rideRunning || wasRunning || logFile || sessionPath.length()) {
+        Serial.println("[MAP] ERR busy or SD unavailable"); return;
+    }
+    if (cmd.startsWith("MAP_BEGIN ")) {
+        if (mapUpload) { Serial.println("[MAP] ERR upload active"); return; }
+        int p = cmd.indexOf(' ', 10);
+        if (p < 0) { Serial.println("[MAP] ERR syntax"); return; }
+        String name = cmd.substring(10, p);
+        String sizeText = cmd.substring(p + 1);
+        unsigned long size = sizeText.toInt();
+        if (!validMapName(name) || !size || size > 1048576UL) {
+            Serial.println("[MAP] ERR name or size"); return;
+        }
+        SD_MMC.mkdir("/maps"); SD_MMC.mkdir("/maps/detail");
+        if (SD_MMC.exists("/maps/upload.part")) SD_MMC.remove("/maps/upload.part");
+        mapUpload = SD_MMC.open("/maps/upload.part", FILE_WRITE);
+        if (!mapUpload) { Serial.println("[MAP] ERR open"); return; }
+        mapTarget = String("/maps/detail/") + name;
+        mapExpectedSize = size; mapWritten = 0; mapCrc = 0xffffffffUL;
+        Serial.println("[MAP] OK");
+    } else if (cmd.startsWith("MAP_DATA ")) {
+        if (!mapUpload) { Serial.println("[MAP] ERR no upload"); return; }
+        String hex = cmd.substring(9);
+        if (!hex.length() || hex.length() > 256 || hex.length() % 2 ||
+            mapWritten + hex.length()/2 > mapExpectedSize) {
+            abortMapUpload(); Serial.println("[MAP] ERR length"); return;
+        }
+        uint8_t buf[128]; size_t n = hex.length()/2;
+        for (size_t i = 0; i < n; ++i) {
+            int v = 0;
+            for (int j = 0; j < 2; ++j) {
+                char c = hex[2*i+j];
+                int d = c >= '0' && c <= '9' ? c-'0' :
+                    c >= 'a' && c <= 'f' ? c-'a'+10 : -1;
+                if (d < 0) { abortMapUpload(); Serial.println("[MAP] ERR hex"); return; }
+                v = v*16+d;
+            }
+            buf[i] = v;
+        }
+        if (mapUpload.write(buf,n) != n) { abortMapUpload(); Serial.println("[MAP] ERR write"); return; }
+        for (size_t i=0; i<n; ++i) {
+            mapCrc ^= buf[i];
+            for (int j=0;j<8;++j) mapCrc=(mapCrc>>1)^((mapCrc&1)?0xedb88320UL:0);
+        }
+        mapWritten += n; Serial.println("[MAP] OK");
+    } else if (cmd.startsWith("MAP_END ")) {
+        if (!mapUpload) { Serial.println("[MAP] ERR no upload"); return; }
+        uint32_t expected = strtoul(cmd.c_str()+8, nullptr, 16);
+        mapUpload.flush(); bool writeOk = !mapUpload.getWriteError();
+        mapUpload.close();
+        if (!writeOk || mapWritten != mapExpectedSize || (mapCrc ^ 0xffffffffUL) != expected) {
+            abortMapUpload(); Serial.println("[MAP] ERR integrity"); return;
+        }
+        if (SD_MMC.exists(mapTarget) && !SD_MMC.remove(mapTarget)) {
+            abortMapUpload(); Serial.println("[MAP] ERR replace"); return;
+        }
+        if (!SD_MMC.rename("/maps/upload.part", mapTarget)) {
+            abortMapUpload(); Serial.println("[MAP] ERR rename"); return;
+        }
+        mapTarget = ""; Serial.println("[MAP] OK");
+    } else if (cmd == "MAP_ABORT") {
+        abortMapUpload(); Serial.println("[MAP] OK");
+    } else Serial.println("[MAP] ERR command");
+}
+
 // Non-blocking USB serial diagnostics and explicit maintenance.
 void handleStorageSerial() {
     static String command;
@@ -326,7 +408,9 @@ void handleStorageSerial() {
         char c = (char)Serial.read();
         if (c == '\n' || c == '\r') {
             command.trim();
-            if (command == "SD_FORMAT CONFIRM") {
+            if (command.startsWith("MAP_")) {
+                mapCommand(command);
+            } else if (command == "SD_FORMAT CONFIRM") {
                 formatSD();
             } else if (command == "SD_FORMAT") {
                 Serial.println("[SD] Erases all SD files. Send SD_FORMAT CONFIRM");
@@ -338,7 +422,7 @@ void handleStorageSerial() {
                 }
             }
             command = "";
-        } else if (command.length() < 32) command += c;
+        } else if (command.length() < 280) command += c;
         else command = "";
     }
 }
