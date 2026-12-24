@@ -4,10 +4,26 @@
 #include <math.h>
 
 namespace BikeGps {
-static HardwareSerial uart(0);
+// GPS is receive-only: never drive the module RX line.
+static HardwareSerial uart(1);
 static constexpr int RX_PIN = 44, TX_PIN = 43;
 static constexpr uint32_t BAUD = 9600;
 static uint32_t bytes=0, lines=0, lastReport=0, lastByte=0;
+static uint32_t checksumOK=0, checksumBad=0, checksumMissing=0;
+inline int hexDigit(char c) {
+    if(c>='0' && c<='9') return c-'0';
+    if(c>='A' && c<='F') return c-'A'+10;
+    if(c>='a' && c<='f') return c-'a'+10;
+    return -1;
+}
+inline void checkSentence(const char* s) {
+    const char* star=strchr(s,'*');
+    if(!star || !star[1] || !star[2]) { ++checksumMissing; return; }
+    int a=hexDigit(star[1]), b=hexDigit(star[2]);
+    if(a<0 || b<0 || star[3]) { ++checksumBad; return; }
+    uint8_t sum=0; for(const char* p=s+1;p<star;++p) sum^=(uint8_t)*p;
+    if(sum==((a<<4)|b)) ++checksumOK; else ++checksumBad;
+}
 static char line[160], command[40];
 static size_t used=0, cmdUsed=0;
 static bool collecting=false, recording=false, fsOK=false;
@@ -27,9 +43,9 @@ static const char* const path="/gps_diagnostic.csv";
 static constexpr uint32_t maxBytes=128*1024;
 
 inline void begin() {
-    uart.begin(BAUD, SERIAL_8N1, RX_PIN, TX_PIN);
+    uart.begin(BAUD, SERIAL_8N1, RX_PIN, -1);
     fsOK=LittleFS.totalBytes()>0;
-    Serial.println("[GPS] UART0 RX44 TX43 9600; USB CDC debug");
+    Serial.println("[GPS] UART1 RX44 TX disabled 9600; USB CDC debug");
     Serial.println("[GPS] Commands: GPS_START GPS_STOP GPS_LOG GPS_CLEAR");
 }
 inline void stopLog() {
@@ -130,6 +146,7 @@ inline void update() {
         if(!collecting) continue;
         if(c=='\n') {
             line[used]=0;
+            checkSentence(line);
             if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) ++ggaCount;
             if(strlen(line)>=7 && line[0]==0x24 && line[6]==',') {
                 if(!strncmp(line+3,"GGA,",4)) strlcpy(rawGga,line,sizeof(rawGga));
@@ -165,6 +182,9 @@ inline void update() {
         Serial.printf("[GPS] bytes=%lu lines=%lu UART=%s sats=%d fix=%d\n",
             (unsigned long)bytes,(unsigned long)lines,
             bytes && now-lastByte<3000?"RX attivo":"nessun dato recente",satellites,fixQuality);
+        Serial.printf("[GPS] NMEA checksum OK=%lu BAD=%lu missing=%lu overflow=%lu uptime=%lu ms\n",
+            (unsigned long)checksumOK,(unsigned long)checksumBad,(unsigned long)checksumMissing,
+            (unsigned long)overflowCount,(unsigned long)now);
     }
 }
 }
