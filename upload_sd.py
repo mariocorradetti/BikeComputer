@@ -20,7 +20,7 @@ def main():
         s.reset_input_buffer()
 
         def command(line):
-            s.write((line + "\\n").encode("ascii"))
+            s.write((line + "\n").encode("ascii"))
             s.flush()
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
