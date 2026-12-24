@@ -287,13 +287,13 @@ void handleStorageSerial() {
     static String command;
     while (Serial.available()) {
         char c = (char)Serial.read();
-        if (c == '\\n' || c == '\\r') {
+        if (c == '\n' || c == '\r') {
             command.trim();
             if (command == "SD_INFO") {
-                Serial.printf("[SD] Mounted: %s\\n", sdReady ? "YES" : "NO");
+                Serial.printf("[SD] Mounted: %s\n", sdReady ? "YES" : "NO");
                 if (sdReady) {
                     unsigned long long total = SD_MMC.totalBytes(), used = SD_MMC.usedBytes();
-                    Serial.printf("[SD] Total: %llu bytes; used: %llu bytes; free: %llu bytes\\n", total, used, total >= used ? total-used : 0ULL);
+                    Serial.printf("[SD] Total: %llu bytes; used: %llu bytes; free: %llu bytes\n", total, used, total >= used ? total-used : 0ULL);
                 }
             }
             command = "";
