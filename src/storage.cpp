@@ -320,6 +320,16 @@ static void formatSD() {
 }
 
 // USB map upload: only fixed tile names and metadata under /maps/detail.
+// Only remove the known map files, never rides or arbitrary SD contents.
+static bool clearMapDirectory(const char* dir) {
+    for (unsigned y=0; y<8; ++y) for (unsigned x=0; x<8; ++x) {
+        String path = String(dir) + "/" + String(x) + "_" + String(y) + ".png";
+        if (SD_MMC.exists(path) && !SD_MMC.remove(path)) return false;
+    }
+    String meta = String(dir) + "/metadata.json";
+    if (SD_MMC.exists(meta) && !SD_MMC.remove(meta)) return false;
+    return true;
+}
 static File mapUpload;
 static String mapTarget;
 static uint32_t mapExpectedSize = 0, mapWritten = 0, mapCrc = 0xffffffffUL;
@@ -339,7 +349,13 @@ static void mapCommand(const String& cmd) {
     if (!sdReady || rideRunning || wasRunning || logFile || sessionPath.length()) {
         Serial.println("[MAP] ERR busy or SD unavailable"); return;
     }
-    if (cmd.startsWith("MAP_BEGIN ")) {
+    if (cmd == "MAP_CLEAR CONFIRM") {
+        if (mapUpload) { Serial.println("[MAP] ERR upload active"); return; }
+        bool ok = clearMapDirectory("/maps/detail");
+        Serial.println(ok ? "[MAP] OK" : "[MAP] ERR clear");
+    } else if (cmd == "MAP_CLEAR") {
+        Serial.println("[MAP] ERR use MAP_CLEAR CONFIRM");
+    } else if (cmd.startsWith("MAP_BEGIN ")) {
         if (mapUpload) { Serial.println("[MAP] ERR upload active"); return; }
         int p = cmd.indexOf(' ', 10);
         if (p < 0) { Serial.println("[MAP] ERR syntax"); return; }
