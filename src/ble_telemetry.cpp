@@ -19,6 +19,9 @@ static BLECharacteristic telemetry;
 static BLECharacteristic environmentTelemetry;
 static BLECharacteristic gpsTelemetry;
 static BLECharacteristic gpsDiagnostic;
+static BLECharacteristic gpsSignal;
+extern int gpsVisible(), gpsMaxSnr(), gpsTrackedSnr();
+extern uint32_t gpsGgaCount(), gpsGsvCount(), gpsOverflowCount();
 extern float gpsHdop();
 extern int gpsFixQuality();
 extern uint32_t gpsFirstFixMs();
@@ -65,6 +68,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     gpsDiagnostic = service.createCharacteristic(
         BLEUUID("7e8a0007-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    gpsSignal = service.createCharacteristic(
+        BLEUUID("7e8a0008-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -189,6 +195,14 @@ void updateBleTelemetry() {
         static_assert(sizeof(Diagnostic)==20, "GPS diagnostic packet");
         gpsDiagnostic.setValue((const uint8_t*)&d,sizeof(d));
         gpsDiagnostic.notify();
+    }
+    if (gpsSignal && gpsSignal.getSubscribedCount() > 0) {
+        struct __attribute__((packed)) Signal {
+            int32_t visible, maxSnr, tracked;
+            uint32_t gga, gsv;
+        } v = {gpsVisible(),gpsMaxSnr(),gpsTrackedSnr(),gpsGgaCount(),gpsGsvCount()};
+        static_assert(sizeof(Signal)==20, "GPS signal packet");
+        gpsSignal.setValue((const uint8_t*)&v,sizeof(v)); gpsSignal.notify();
     }
     if (environmentTelemetry && environmentTelemetry.getSubscribedCount() > 0) {
         // 20 bytes: flags, temperature C, pressure hPa, RH %, ascent m.
