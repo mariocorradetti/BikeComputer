@@ -23,6 +23,7 @@ static BLECharacteristic gpsSignal;
 static BLECharacteristic gpsSatellitesDetail;
 static BLECharacteristic gpsRaw;
 extern void gpsRawSentence(bool, char*, size_t);
+extern uint32_t gpsChecksumOk(), gpsChecksumBad(), gpsChecksumMissing(), gpsRxBytes();
 extern int gpsSatelliteSnr(int);
 extern uint32_t gpsOverflowCount();
 extern int gpsVisible(), gpsMaxSnr(), gpsTrackedSnr();
@@ -242,10 +243,13 @@ void updateBleTelemetry() {
     }
     if (gpsSatellitesDetail && gpsSatellitesDetail.getSubscribedCount() > 0) {
         // Four strongest GPS PRNs: pairs of uint8 PRN, C/N0; zero = unavailable.
-        struct __attribute__((packed)) Detail { uint32_t overflow; uint8_t pairs[8]; uint32_t bytesReserved[2]; } v = {};
+        struct __attribute__((packed)) Detail { uint32_t overflow; uint8_t pairs[2]; uint16_t missing; uint32_t ok, bad, bytes; } v = {};
+        static_assert(sizeof(Detail)==20, "GPS detail packet");
+        v.missing=gpsChecksumMissing()>65535 ? 65535 : gpsChecksumMissing();
+        v.ok=gpsChecksumOk(); v.bad=gpsChecksumBad(); v.bytes=gpsRxBytes();
         v.overflow=gpsOverflowCount();
         bool used[33]={};
-        for(int k=0;k<4;k++) {
+        for(int k=0;k<1;k++) {
             int best=-1, prn=0;
             for(int i=1;i<=32;i++) { int sn=gpsSatelliteSnr(i); if(!used[i] && sn>best && sn>0) { best=sn; prn=i; } }
             if(!prn) break;
