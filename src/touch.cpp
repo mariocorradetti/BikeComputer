@@ -1,6 +1,10 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
 
+void changeMapZoom(int delta);
+void renderOfflineMap();
+void drawMapZoomControls();
+
 // Lettura del touch e gestione delle azioni dell'utente.
 bool readTouch(int &x, int &y)
 {
@@ -81,8 +85,14 @@ void handleTouch(int x, int y)
     // MAP SCREEN
     else if (currentScreen == MAP_SCREEN)
     {
-        if (y >= 270 && y <= 310 &&
-            x >= 35 && x <= 205)
+        if (y >= 270 && y <= 310 && x >= 3 && x <= 91)
+        {
+            changeMapZoom(x <= 45 ? -1 : 1);
+            renderOfflineMap();
+            drawMapZoomControls();
+        }
+        else if (y >= 270 && y <= 310 &&
+            x >= 145 && x <= 237)
         {
             currentScreen = DASHBOARD;
             drawDashboard();
