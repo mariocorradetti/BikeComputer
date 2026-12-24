@@ -445,11 +445,15 @@ public class MainActivity extends Activity {
             if (GPS_DETAIL.equals(c.getUuid())) {
                 ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 long overflow=Integer.toUnsignedLong(b.getInt());
-                StringBuilder detail=new StringBuilder("Overflow righe: "+overflow+"\nGPS più forti (PRN / dB-Hz):");
-                for(int i=0;i<4;i++) {
-                    int prn=Byte.toUnsignedInt(b.get()), cn=Byte.toUnsignedInt(b.get());
-                    if(prn!=0) detail.append("\n").append(prn).append(" / ").append(cn);
-                }
+                StringBuilder detail=new StringBuilder("Overflow righe: "+overflow+"\nGPS più forte (PRN / dB-Hz):");
+                int prn=Byte.toUnsignedInt(b.get()), cn=Byte.toUnsignedInt(b.get());
+                if(prn!=0) detail.append("\n").append(prn).append(" / ").append(cn);
+                else detail.append(" —");
+                int missing=Short.toUnsignedInt(b.getShort());
+                long ok=Integer.toUnsignedLong(b.getInt()), bad=Integer.toUnsignedLong(b.getInt()), bytes=Integer.toUnsignedLong(b.getInt());
+                detail.append("\nChecksum OK: ").append(ok).append("\nChecksum errati: ").append(bad)
+                    .append("\nChecksum mancanti: ").append(missing==65535?"≥65535":String.valueOf(missing))
+                    .append("\nByte RX: ").append(bytes);
                 String message=detail.toString();
                 runOnUiThread(() -> { if(g==gatt) { gpsDetailText=message; if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText); } });
                 return;
