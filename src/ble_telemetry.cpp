@@ -20,6 +20,9 @@ static BLECharacteristic environmentTelemetry;
 static BLECharacteristic gpsTelemetry;
 static BLECharacteristic gpsDiagnostic;
 static BLECharacteristic gpsSignal;
+static BLECharacteristic gpsSatellitesDetail;
+extern int gpsSatelliteSnr(int);
+extern uint32_t gpsOverflowCount();
 extern int gpsVisible(), gpsMaxSnr(), gpsTrackedSnr();
 extern uint32_t gpsGgaCount(), gpsGsvCount(), gpsOverflowCount();
 extern float gpsHdop();
@@ -71,6 +74,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     gpsSignal = service.createCharacteristic(
         BLEUUID("7e8a0008-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    gpsSatellitesDetail = service.createCharacteristic(
+        BLEUUID("7e8a0009-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -203,6 +209,19 @@ void updateBleTelemetry() {
         } v = {gpsVisible(),gpsMaxSnr(),gpsTrackedSnr(),gpsGgaCount(),gpsGsvCount()};
         static_assert(sizeof(Signal)==20, "GPS signal packet");
         gpsSignal.setValue((const uint8_t*)&v,sizeof(v)); gpsSignal.notify();
+    }
+    if (gpsSatellitesDetail && gpsSatellitesDetail.getSubscribedCount() > 0) {
+        // Four strongest GPS PRNs: pairs of uint8 PRN, C/N0; zero = unavailable.
+        struct __attribute__((packed)) Detail { uint32_t overflow; uint8_t pairs[8]; uint32_t bytesReserved[2]; } v = {};
+        v.overflow=gpsOverflowCount();
+        bool used[33]={};
+        for(int k=0;k<4;k++) {
+            int best=-1, prn=0;
+            for(int i=1;i<=32;i++) { int sn=gpsSatelliteSnr(i); if(!used[i] && sn>best && sn>0) { best=sn; prn=i; } }
+            if(!prn) break;
+            used[prn]=true; v.pairs[2*k]=prn; v.pairs[2*k+1]=best>255?255:best;
+        }
+        gpsSatellitesDetail.setValue((const uint8_t*)&v,sizeof(v)); gpsSatellitesDetail.notify();
     }
     if (environmentTelemetry && environmentTelemetry.getSubscribedCount() > 0) {
         // 20 bytes: flags, temperature C, pressure hPa, RH %, ascent m.
