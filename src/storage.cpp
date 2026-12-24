@@ -4,6 +4,9 @@
 #include <LittleFS.h>
 #include <SD_MMC.h>
 #include <FS.h>
+#include <esp_vfs_fat.h>
+#include <driver/sdmmc_host.h>
+#include <sdmmc_cmd.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 
@@ -282,14 +285,52 @@ bool acknowledgeRideFile(const char* name, uint32_t size, uint32_t crc32) {
     return ok;
 }
 
-// Non-blocking USB serial diagnostics; no formatting or deletion.
+// Explicit maintenance only. Never format flash or format automatically.
+static void formatSD() {
+    if (!sdReady || rideRunning || wasRunning || logFile || sessionPath.length()) {
+        Serial.println("[SD] FORMAT refused: SD unavailable or ride/session active");
+        return;
+    }
+    Serial.println("[SD] Formatting microSD; all files will be erased");
+    activeFS = nullptr;
+    sdReady = false;
+    SD_MMC.end();
+    sdmmc_host_t host = SDMMC_HOST_DEFAULT();
+    sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+    slot.clk = GPIO_NUM_38; slot.cmd = GPIO_NUM_40;
+    slot.d0 = GPIO_NUM_39; slot.d1 = GPIO_NUM_41;
+    slot.d2 = GPIO_NUM_48; slot.d3 = GPIO_NUM_47;
+    slot.width = 4;
+    esp_vfs_fat_mount_config_t cfg = {};
+    cfg.format_if_mount_failed = false;
+    cfg.max_files = 5;
+    cfg.allocation_unit_size = 16 * 1024;
+    sdmmc_card_t* card = nullptr;
+    esp_err_t err = esp_vfs_fat_sdmmc_mount("/sdcard", &host, &slot, &cfg, &card);
+    if (err == ESP_OK) {
+        err = esp_vfs_fat_sdcard_format("/sdcard", card);
+        esp_vfs_fat_sdcard_unmount("/sdcard", card);
+    }
+    Serial.printf("[SD] FORMAT: %s (%s)\n", err == ESP_OK ? "OK" : "FAILED", esp_err_to_name(err));
+    if (SD_MMC.setPins(38, 40, 39, 41, 48, 47))
+        sdReady = SD_MMC.begin("/sdcard", false, false) && SD_MMC.cardType() != CARD_NONE;
+    if (!sdReady) SD_MMC.end();
+    activeFS = sdReady ? (fs::FS*)&SD_MMC : flashReady ? (fs::FS*)&LittleFS : nullptr;
+    Serial.printf("[SD] Remount: %s\n", sdReady ? "YES" : "NO");
+}
+
+// Non-blocking USB serial diagnostics and explicit maintenance.
 void handleStorageSerial() {
     static String command;
     while (Serial.available()) {
         char c = (char)Serial.read();
         if (c == '\n' || c == '\r') {
             command.trim();
-            if (command == "SD_INFO") {
+            if (command == "SD_FORMAT CONFIRM") {
+                formatSD();
+            } else if (command == "SD_FORMAT") {
+                Serial.println("[SD] Erases all SD files. Send SD_FORMAT CONFIRM");
+            } else if (command == "SD_INFO") {
                 Serial.printf("[SD] Mounted: %s\n", sdReady ? "YES" : "NO");
                 if (sdReady) {
                     unsigned long long total = SD_MMC.totalBytes(), used = SD_MMC.usedBytes();
