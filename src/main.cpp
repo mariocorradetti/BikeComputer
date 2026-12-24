@@ -12,6 +12,8 @@ double gpsLatitude() { return BikeGps::lat; }
 double gpsLongitude() { return BikeGps::lon; }
 float gpsAltitudeValue() { return BikeGps::altitude; }
 float gpsHdop() { return BikeGps::hdop; }
+int gpsFixQuality() { return BikeGps::fixQuality; }
+uint32_t gpsFirstFixMs() { return BikeGps::firstFixSeen ? BikeGps::firstFixMs : UINT32_MAX; }
 void updateGpsMap();
 void initEnvironmentSensor();
 void updateEnvironmentSensor();
@@ -46,6 +48,7 @@ static void waitForBootTouch()
     showBootSplash();
     bool released = false;
     while (true) {
+        BikeGps::update(); // Keep UART drained while waiting for ANDIAMO.
         int x, y;
         bool pressed = readTouch(x, y);
         if (!pressed) released = true;
