@@ -2,7 +2,7 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
 #include <LittleFS.h>
-#include <SD.h>
+#include <SD_MMC.h>
 #include <FS.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
@@ -48,7 +48,7 @@ void reportStorage() {
     if (flashReady) Serial.printf("[MEM] LittleFS used %lu / %lu bytes\n",
         (unsigned long)LittleFS.usedBytes(), (unsigned long)LittleFS.totalBytes());
     if (sdReady) Serial.printf("[MEM] SD used %llu / %llu bytes\n",
-        (unsigned long long)SD.usedBytes(), (unsigned long long)SD.totalBytes());
+        (unsigned long long)SD_MMC.usedBytes(), (unsigned long long)SD_MMC.totalBytes());
     Serial.printf("[STORAGE] Active: %s\n", storageName());
 }
 
@@ -97,14 +97,13 @@ void initStorage() {
         Serial.println("[STORAGE] No automatic format; enable BIKE_INIT_LITTLEFS=1 for explicit initialization");
 #endif
     }
-#if BIKE_SD_CS >= 0
-    // SPI is already initialized for the display. CS must be a free GPIO.
-    sdReady = SD.begin(BIKE_SD_CS, SPI, 10000000) && SD.cardType() != CARD_NONE;
-    if (!sdReady) SD.end();
-#else
-    Serial.println("[SD] Slot not configured (BIKE_SD_CS=-1)");
-#endif
-    activeFS = sdReady ? (fs::FS*)&SD : flashReady ? (fs::FS*)&LittleFS : nullptr;
+    // Freenove FNK0104B: SDMMC, 4-bit bus. Never format automatically.
+    if (SD_MMC.setPins(38, 40, 39, 41, 48, 47)) {
+        sdReady = SD_MMC.begin("/sdcard", false, false) && SD_MMC.cardType() != CARD_NONE;
+        if (!sdReady) SD_MMC.end();
+    }
+    Serial.printf("[SD] Mount: %s\n", sdReady ? "OK" : "FAILED");
+    activeFS = sdReady ? (fs::FS*)&SD_MMC : flashReady ? (fs::FS*)&LittleFS : nullptr;
     recoverSessions();
     reportPartitions();
     reportStorage();
@@ -281,4 +280,24 @@ bool acknowledgeRideFile(const char* name, uint32_t size, uint32_t crc32) {
     bool ok = activeFS->remove(path);
     Serial.printf("[RIDE] Verified archive deletion %s: %s\n", name, ok ? "OK" : "failed");
     return ok;
+}
+
+// Non-blocking USB serial diagnostics; no formatting or deletion.
+void handleStorageSerial() {
+    static String command;
+    while (Serial.available()) {
+        char c = (char)Serial.read();
+        if (c == '\\n' || c == '\\r') {
+            command.trim();
+            if (command == "SD_INFO") {
+                Serial.printf("[SD] Mounted: %s\\n", sdReady ? "YES" : "NO");
+                if (sdReady) {
+                    unsigned long long total = SD_MMC.totalBytes(), used = SD_MMC.usedBytes();
+                    Serial.printf("[SD] Total: %llu bytes; used: %llu bytes; free: %llu bytes\\n", total, used, total >= used ? total-used : 0ULL);
+                }
+            }
+            command = "";
+        } else if (command.length() < 32) command += c;
+        else command = "";
+    }
 }
