@@ -18,6 +18,10 @@ static const BLEUUID DATA_UUID("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
 static BLECharacteristic telemetry;
 static BLECharacteristic environmentTelemetry;
 static BLECharacteristic gpsTelemetry;
+static BLECharacteristic gpsDiagnostic;
+extern float gpsHdop();
+extern int gpsFixQuality();
+extern uint32_t gpsFirstFixMs();
 extern bool gpsHasFix();
 extern bool gpsFresh();
 extern int gpsSatellites();
@@ -58,6 +62,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     gpsTelemetry = service.createCharacteristic(
         BLEUUID("7e8a0006-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    gpsDiagnostic = service.createCharacteristic(
+        BLEUUID("7e8a0007-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -167,6 +174,21 @@ void updateBleTelemetry() {
         static_assert(sizeof(GpsPacket)==20, "GPS packet");
         gpsTelemetry.setValue((const uint8_t*)&gps,sizeof(gps));
         gpsTelemetry.notify();
+    }
+    if (gpsDiagnostic && gpsDiagnostic.getSubscribedCount() > 0) {
+        // 20 bytes LE: uptime ms, first fix ms (UINT32_MAX if absent),
+        // HDOP (NaN if unavailable), fix quality (-1 if unavailable), flags.
+        struct __attribute__((packed)) Diagnostic {
+            uint32_t uptime, firstFix;
+            float hdop;
+            int32_t quality;
+            uint32_t flags;
+        } d = {(uint32_t)now, gpsFirstFixMs(), gpsFresh() ? gpsHdop() : NAN,
+               gpsFresh() ? gpsFixQuality() : -1,
+               (gpsFresh() ? 1UL : 0UL) | (gpsHasFix() ? 2UL : 0UL)};
+        static_assert(sizeof(Diagnostic)==20, "GPS diagnostic packet");
+        gpsDiagnostic.setValue((const uint8_t*)&d,sizeof(d));
+        gpsDiagnostic.notify();
     }
     if (environmentTelemetry && environmentTelemetry.getSubscribedCount() > 0) {
         // 20 bytes: flags, temperature C, pressure hPa, RH %, ascent m.
