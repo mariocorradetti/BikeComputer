@@ -14,6 +14,10 @@ static bool collecting=false, recording=false, fsOK=false;
 static File logFile;
 static uint32_t started=0, lastSample=0, lastGga=0;
 static int satellites=-1, fixQuality=-1;
+static uint32_t ggaCount=0, gsvCount=0, overflowCount=0;
+static uint32_t gsvLast=0, gsvCycle=0;
+static int visible=-1, snr[33], pendingSnr[33];
+static bool gsvActive=false;
 static uint32_t firstFixMs=0;
 static bool firstFixSeen=false;
 static float hdop=NAN, altitude=NAN;
@@ -91,6 +95,30 @@ inline void parseGga(const char* src) {
         if(!firstFixSeen && isfinite(lat) && isfinite(lon)) { firstFixMs=millis(); firstFixSeen=true; }
     }
 }
+// GPS GSV only (GP talker); signal strength in dB-Hz, PRN 1..32.
+inline void parseGsv(const char* src) {
+    if(strncmp(src,"$GPGSV,",7)) return;
+    char copy[160]; strlcpy(copy,src,sizeof(copy));
+    char* f[24]={}; int n=0; char* p=copy;
+    while(n<24 && p) { f[n++]=p; char* c=strchr(p,','); if(c) { *c=0; p=c+1; } else p=nullptr; }
+    if(n<4) return;
+    int total=atoi(f[1]), part=atoi(f[2]), count=atoi(f[3]);
+    if(total<1 || total>16 || part<1 || part>total || count<0 || count>32) return;
+    ++gsvCount;
+    if(part==1) { for(int i=0;i<33;i++) pendingSnr[i]=-1; gsvActive=true; gsvCycle=millis(); }
+    if(!gsvActive || millis()-gsvCycle>5000) return;
+    for(int i=4;i+3<n;i+=4) {
+        int prn=atoi(f[i]); if(prn>=1 && prn<=32)
+            pendingSnr[prn]=*f[i+3]?atoi(f[i+3]):-1;
+    }
+    if(part==total) {
+        for(int i=0;i<33;i++) snr[i]=pendingSnr[i];
+        visible=count; gsvLast=millis(); gsvActive=false;
+    }
+}
+inline bool gsvFresh() { return gsvLast && millis()-gsvLast<5000; }
+inline int maxSnr() { int m=-1; if(gsvFresh()) for(int i=1;i<=32;i++) if(snr[i]>m) m=snr[i]; return m; }
+inline int trackedSnr() { int n=0; if(!gsvFresh()) return -1; for(int i=1;i<=32;i++) if(snr[i]>0) ++n; return n; }
 inline bool fresh() { return lastGga && millis()-lastGga<3000; }
 inline bool hasFix() { return fresh() && fixQuality>0 && isfinite(lat) && isfinite(lon); }
 inline void update() {
@@ -100,12 +128,12 @@ inline void update() {
         if(c=='$') { used=0; collecting=true; }
         if(!collecting) continue;
         if(c=='\n') {
-            line[used]=0; parseGga(line);
+            line[used]=0; if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) ++ggaCount; parseGga(line); parseGsv(line);
             // Raw NMEA logging disabled to avoid blocking the main loop.
             ++lines; collecting=false;
         } else if(c!='\r') {
             if(used<sizeof(line)-1) line[used++]=c;
-            else { collecting=false; used=0; }
+            else { collecting=false; used=0; ++overflowCount; }
         }
     }
     uint32_t now=millis();
