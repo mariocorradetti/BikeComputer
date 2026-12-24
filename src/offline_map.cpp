@@ -13,8 +13,6 @@ uint16_t line[256];
 struct View { int left, top; };
 constexpr int Y0 = 35, Y1 = 263;
 int mapZoom = 3;
-void changeMapZoom(int delta) { mapZoom = constrain(mapZoom + delta, 0, 3); }
-int getMapZoom() { return mapZoom; }
 constexpr double LAT0 = 41.778, LON0 = 14.111;
 constexpr double MDEG = 111320.0;
 constexpr double PI_D = 3.141592653589793;
@@ -58,6 +56,9 @@ bool tile(int tx, int ty, int left, int top) {
     return ok;
 }
 }
+
+void changeMapZoom(int delta) { mapZoom = constrain(mapZoom + delta, 0, 3); }
+int getMapZoom() { return mapZoom; }
 
 void renderOfflineMap() {
     bool fix = gpsHasFix();
