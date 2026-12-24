@@ -21,6 +21,8 @@ static BLECharacteristic gpsTelemetry;
 static BLECharacteristic gpsDiagnostic;
 static BLECharacteristic gpsSignal;
 static BLECharacteristic gpsSatellitesDetail;
+static BLECharacteristic gpsRaw;
+extern void gpsRawSentence(bool, char*, size_t);
 extern int gpsSatelliteSnr(int);
 extern uint32_t gpsOverflowCount();
 extern int gpsVisible(), gpsMaxSnr(), gpsTrackedSnr();
@@ -77,6 +79,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     gpsSatellitesDetail = service.createCharacteristic(
         BLEUUID("7e8a0009-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    gpsRaw = service.createCharacteristic(
+        BLEUUID("7e8a000a-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -158,7 +163,32 @@ static void archiveTick() {
 // quota (m), pendenza (%). Tutti float a 32 bit tranne il tempo uint32.
 // Tempo: bit 0..29 = ms, bit 30 = running, bit 31 = reset.
 // Invio a 1 Hz anche quando il display e in standby.
+// Raw NMEA snapshots, fragmented into 20-byte notifications.
+static void rawGpsTick() {
+    static char line[160]={};
+    static size_t offset=0, length=0;
+    static uint32_t last=0;
+    static uint8_t seq=0, kind=0;
+    if (!gpsRaw || !gpsRaw.getSubscribedCount()) { length=offset=0; return; }
+    uint32_t now=millis();
+    if (now-last<50) return;
+    if (!length) {
+        kind ^= 1; // 0=GGA, 1=GSV
+        gpsRawSentence(kind!=0,line,sizeof(line));
+        length=strlen(line); offset=0; ++seq;
+        if (!length) { last=now; return; }
+    }
+    uint8_t packet[20]={seq,kind};
+    size_t n=length-offset; if(n>17) n=17;
+    packet[2]=(uint8_t)(offset/17);
+    if(offset+n==length) packet[2]|=0x80;
+    memcpy(packet+3,line+offset,n);
+    gpsRaw.setValue(packet,n+3); gpsRaw.notify();
+    offset+=n; last=now;
+    if(offset==length) { length=offset=0; last=now+0; }
+}
 void updateBleTelemetry() {
+    rawGpsTick();
     archiveTick();
     if (!telemetry) return;
     unsigned long now = millis();
