@@ -2,6 +2,7 @@
 #include <SD_MMC.h>
 #include <PNGdec.h>
 
+void drawCenteredText(const char*, int, int, int, uint16_t);
 bool gpsHasFix();
 double gpsLatitude();
 double gpsLongitude();
