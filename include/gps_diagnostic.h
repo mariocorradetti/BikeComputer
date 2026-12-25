@@ -4,7 +4,7 @@
 #include <math.h>
 
 namespace BikeGps {
-// GPS is receive-only: never drive the module RX line.
+// GPS NMEA receive plus explicit, read-only UBX configuration poll.
 static HardwareSerial uart(1);
 static constexpr int RX_PIN = 44, TX_PIN = 43;
 static constexpr uint32_t BAUD = 9600;
@@ -43,16 +43,26 @@ static const char* const path="/gps_diagnostic.csv";
 static constexpr uint32_t maxBytes=128*1024;
 
 inline void begin() {
-    uart.begin(BAUD, SERIAL_8N1, RX_PIN, -1);
+    uart.begin(BAUD, SERIAL_8N1, RX_PIN, TX_PIN);
     fsOK=LittleFS.totalBytes()>0;
-    Serial.println("[GPS] UART1 RX44 TX disabled 9600; USB CDC debug");
+    Serial.println("[GPS] UART1 RX44 TX43 9600; USB CDC debug");
     Serial.println("[GPS] Commands: GPS_START GPS_STOP GPS_LOG GPS_CLEAR");
 }
 inline void stopLog() {
     if(logFile) { logFile.flush(); logFile.close(); }
     recording=false;
 }
+// UBX-CFG-RXM poll: read current power mode, without changing settings.
+inline void pollPowerMode() {
+    uint8_t packet[]={0xB5,0x62,0x06,0x11,0,0,0,0};
+    uint8_t a=0,b=0;
+    for(int i=2;i<6;i++) { a+=packet[i]; b+=a; }
+    packet[6]=a; packet[7]=b;
+    uart.write(packet,sizeof(packet));
+    Serial.println("[GPS] UBX-CFG-RXM poll sent; waiting for reply");
+}
 inline void handleCommand(const char* cmd) {
+    if(!strcmp(cmd,"GPS_CFG")) { pollPowerMode(); return; }
     if(!strcmp(cmd,"GPS_START")) {
         if(recording) { Serial.println("[GPS] Already recording"); return; }
         if(!fsOK) { Serial.println("[GPS] LittleFS unavailable"); return; }
@@ -138,11 +148,96 @@ inline int maxSnr() { int m=-1; if(gsvFresh()) for(int i=1;i<=32;i++) if(snr[i]>
 inline int trackedSnr() { int n=0; if(!gsvFresh()) return -1; for(int i=1;i<=32;i++) if(snr[i]>0) ++n; return n; }
 inline bool fresh() { return lastGga && millis()-lastGga<3000; }
 inline bool hasFix() { return fresh() && fixQuality>0 && isfinite(lat) && isfinite(lon); }
+// Consume UBX frames separately so binary bytes never enter the NMEA parser.
+inline bool consumeUbx(uint8_t c) {
+    static uint8_t state=0, cls=0, id=0, a=0,b=0, gotA=0;
+    static uint16_t len=0, idx=0;
+    static uint32_t last=0;
+    static uint8_t payload[2];
+    if(state && millis()-last>1000) state=0;
+    last=millis();
+    if(!state) { if(c==0xB5) { state=1; return true; } return false; }
+    if(state==1) { if(c==0x62) { state=2; a=b=0; } else { state=0; if(c!=0xB5) return false; state=1; } return true; }
+    if(state>=2 && state<=5) {
+        a+=c; b+=a;
+        if(state==2) cls=c;
+        if(state==3) id=c;
+        if(state==4) len=c;
+        if(state==5) { len|=(uint16_t)c<<8; idx=0; if(len>1024) { state=0; return true; } }
+        ++state;
+        if(state==6 && len==0) state=7;
+        return true;
+    }
+    if(state==6) { a+=c; b+=a; if(idx<2) payload[idx]=c; if(++idx==len) state=7; return true; }
+    if(state==7) { gotA=c; state=8; return true; }
+    if(state==8) {
+        if(gotA==a && c==b && cls==0x06 && id==0x11 && len==2) {
+            unsigned mode=payload[1];
+            Serial.printf("[GPS] UBX-CFG-RXM lpMode=%u (%s)\n",mode,mode==0?"Maximum Performance":mode==1?"Power Save":"unknown");
+        }
+        state=0; return true;
+    }
+    state=0; return true;
+}
 inline void update() {
     commands();
     for(int n=0;n<256 && uart.available();++n) {
         char c=(char)uart.read(); ++bytes; lastByte=millis();
-        if(c=='$') { used=0; collecting=true; }
+        if(consumeUbx((uint8_t)c)) continue;
+        if(c=='
+        if(!collecting) continue;
+        if(c=='\n') {
+            line[used]=0;
+            checkSentence(line);
+            if(!strncmp(line,"$GPGGA,",7) || !strncmp(line,"$GNGGA,",7)) ++ggaCount;
+            if(strlen(line)>=7 && line[0]==0x24 && line[6]==',') {
+                if(!strncmp(line+3,"GGA,",4)) strlcpy(rawGga,line,sizeof(rawGga));
+                if(!strncmp(line+3,"GSV,",4)) strlcpy(rawGsv,line,sizeof(rawGsv));
+            }
+            parseGga(line); parseGsv(line);
+            // Raw NMEA logging disabled to avoid blocking the main loop.
+            ++lines; collecting=false;
+        } else if(c!='\r') {
+            if(used<sizeof(line)-1) line[used++]=c;
+            else { collecting=false; used=0; ++overflowCount; }
+        }
+    }
+    uint32_t now=millis();
+    if(recording && now-lastSample>=1000) {
+        lastSample=now;
+        if(!lastByte || now-lastByte>3000) { satellites=fixQuality=-1; hdop=lat=lon=altitude=NAN; }
+        logFile.printf("%lu,%d,%d,",(unsigned long)(now-started),satellites,fixQuality);
+        if(isfinite(hdop)) logFile.printf("%.2f",hdop);
+        logFile.print(',');
+        if(isfinite(lat)) logFile.printf("%.7f",lat);
+        logFile.print(',');
+        if(isfinite(lon)) logFile.printf("%.7f",lon);
+        logFile.print(',');
+        if(isfinite(altitude)) logFile.printf("%.2f",altitude);
+        logFile.println(); logFile.flush();
+        if(logFile.getWriteError() || logFile.size()>=maxBytes) {
+            stopLog(); Serial.println("[GPS] Recording stopped: limit or write error");
+        }
+    }
+    if(now-lastReport>=5000) {
+        lastReport=now;
+        Serial.printf("[GPS] bytes=%lu lines=%lu UART=%s sats=%d fix=%d\n",
+            (unsigned long)bytes,(unsigned long)lines,
+            bytes && now-lastByte<3000?"RX attivo":"nessun dato recente",satellites,fixQuality);
+        Serial.printf("[GPS] NMEA checksum OK=%lu BAD=%lu missing=%lu overflow=%lu uptime=%lu ms\n",
+            (unsigned long)checksumOK,(unsigned long)checksumBad,(unsigned long)checksumMissing,
+            (unsigned long)overflowCount,(unsigned long)now);
+    }
+}
+}
+
+
+// Read-only counters for BLE diagnostics.
+inline uint32_t gpsChecksumOk() { return BikeGps::checksumOK; }
+inline uint32_t gpsChecksumBad() { return BikeGps::checksumBad; }
+inline uint32_t gpsChecksumMissing() { return BikeGps::checksumMissing; }
+inline uint32_t gpsRxBytes() { return BikeGps::bytes; }
+) { used=0; collecting=true; }
         if(!collecting) continue;
         if(c=='\n') {
             line[used]=0;
