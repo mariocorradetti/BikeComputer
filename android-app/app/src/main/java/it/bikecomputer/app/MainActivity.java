@@ -51,6 +51,17 @@ public class MainActivity extends Activity {
     private Button record, pause, finish, history;
     private boolean storageErrorShown;
     private int scanGeneration;
+    // Limita il lavoro grafico; le notifiche e i campioni restano indipendenti.
+    private long lastDashboardUi, lastEnvUi, lastMapUi, lastDiagUi;
+    private static final long UI_INTERVAL_MS = 500;
+    private boolean uiDue(long last) {
+        return android.os.SystemClock.elapsedRealtime() - last >= UI_INTERVAL_MS;
+    }
+    private void refreshGpsDiagnostics() {
+        if (page != 3 || gpsDiagView == null || !uiDue(lastDiagUi)) return;
+        lastDiagUi = android.os.SystemClock.elapsedRealtime();
+        gpsDiagView.setText(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText);
+    }
     private long lastRideTime = -1;
     private boolean lastRunning;
     private boolean receivedState;
@@ -394,7 +405,7 @@ public class MainActivity extends Activity {
         if((data[2]&128)!=0) {
             String line=rawBuffer.toString(); rawSeq=-1;
             if(kind==0) rawGga=line; else rawGsv=line;
-            if(rawGpsView!=null) rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv);
+            if(page==3 && rawGpsView!=null) rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv);
         }
     }
 
@@ -455,7 +466,7 @@ public class MainActivity extends Activity {
                     .append("\nChecksum mancanti: ").append(missing==65535?"≥65535":String.valueOf(missing))
                     .append("\nByte RX: ").append(bytes);
                 String message=detail.toString();
-                runOnUiThread(() -> { if(g==gatt) { gpsDetailText=message; if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText); } });
+                runOnUiThread(() -> { if(g==gatt) { gpsDetailText=message; refreshGpsDiagnostics(); } });
                 return;
             }
             if (GPS_SIGNAL.equals(c.getUuid())) {
@@ -478,13 +489,13 @@ public class MainActivity extends Activity {
                     uptime/1000.0, first==0xffffffffL?"in attesa":String.format(Locale.ITALY,"%.1f s",first/1000.0),
                     (flags&2)!=0?"Fix valido":(flags&1)!=0?"Ricerca satelliti":"Nessun GGA recente",
                     quality<0?"—":String.valueOf(quality), Float.isFinite(hdop)?String.format(Locale.ITALY,"%.2f",hdop):"—");
-                runOnUiThread(() -> { if(g==gatt) { gpsDiagText=message; gpsDiagTime=android.os.SystemClock.elapsedRealtime(); if(gpsDiagView!=null) gpsDiagView.setText(message+"\n"+gpsSignalText+"\n"+gpsDetailText); } });
+                runOnUiThread(() -> { if(g==gatt) { gpsDiagText=message; gpsDiagTime=android.os.SystemClock.elapsedRealtime(); refreshGpsDiagnostics(); } });
                 return;
             }
             if (GPS.equals(c.getUuid())) {
                 ByteBuffer gps=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 double lat=gps.getDouble(), lon=gps.getDouble(); int flags=gps.getInt();
-                runOnUiThread(() -> { if(g==gatt) liveMap.update((flags&1)!=0,lat,lon,(flags&2)!=0 ? (flags>>>8)&255 : -1, sessions.recording() && !sessions.paused()); });
+                runOnUiThread(() -> { if(g==gatt) { boolean recording=sessions.recording() && !sessions.paused(); if ((page==4 || recording) && uiDue(lastMapUi)) { lastMapUi=android.os.SystemClock.elapsedRealtime(); liveMap.update((flags&1)!=0,lat,lon,(flags&2)!=0 ? (flags>>>8)&255 : -1, recording); } } });
                 return;
             }
             if (ENV.equals(c.getUuid())) {
@@ -496,7 +507,7 @@ public class MainActivity extends Activity {
                     envTemp = valid ? t : Float.NaN; envPressure = valid ? p : Float.NaN;
                     envHumidity = valid ? h : Float.NaN; envAscent = valid ? a : Float.NaN;
                     envTime = android.os.SystemClock.elapsedRealtime();
-                    dashboard.environment(envTemp, envPressure, envHumidity, envAscent);
+                    if (page==0 && uiDue(lastEnvUi)) { lastEnvUi=android.os.SystemClock.elapsedRealtime(); dashboard.environment(envTemp, envPressure, envHumidity, envAscent); }
                 });
                 return;
             }
@@ -509,8 +520,7 @@ public class MainActivity extends Activity {
             long rideTime = stateTime & 0x3FFFFFFFL;
             long seconds = rideTime / 1000;
             float altitude = b.getFloat(), grade = b.getFloat();
-            String display = String.format(Locale.ITALY, "Velocità: %.1f km/h\nDistanza: %.2f km\nTempo: %02d:%02d:%02d\nQuota: %.1f m\nPendenza: %.1f %%", speed, distance, seconds/3600, seconds/60%60, seconds%60, altitude, grade);
-            runOnUiThread(() -> { if (g == gatt) { dashboard.ride(speed, distance, seconds, altitude, grade); try {
+            runOnUiThread(() -> { if (g == gatt) { if (page==0 && uiDue(lastDashboardUi)) { lastDashboardUi=android.os.SystemClock.elapsedRealtime(); dashboard.ride(speed, distance, seconds, altitude, grade); } try {
                 // Un reset chiude l'uscita; un nuovo avvio ne crea una nuova.
                 if (reset || (receivedState && rideTime < lastRideTime)) {
                     if (sessions.recording()) {
@@ -528,7 +538,7 @@ public class MainActivity extends Activity {
                         fresh ? envPressure : Float.NaN, fresh ? envHumidity : Float.NaN, fresh ? envAscent : Float.NaN);
                 } else if (sessions.recording() && !sessions.paused()) sessions.pause();
                 lastRideTime = rideTime; lastRunning = running; receivedState = true;
-                updateSessionButtons();
+                if (page==1) updateSessionButtons();
             } catch (Exception e) { if (!storageErrorShown) storageError(e); } } });
         }
     };
