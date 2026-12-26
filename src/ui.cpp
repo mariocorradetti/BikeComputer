@@ -146,7 +146,7 @@ void drawData()
     snprintf(buffer, sizeof(buffer),
              "%.0f m", baroAltitude);
 
-    drawPanel(3, 160, "BARO ALT", environmentValid ? buffer : "--");
+    drawPanel(3, 160, "ALT GPS+BARO", environmentValid ? buffer : "--");
 
     snprintf(buffer, sizeof(buffer),
              "%.1f%%", slope);
@@ -159,21 +159,9 @@ void drawData()
 
     drawPanel(3, 207, "HUMIDITY", environmentValid && isfinite(humidity) ? buffer : "--");
 
-    snprintf(buffer, sizeof(buffer),
-             "%.1f", pressure);
+    snprintf(buffer, sizeof(buffer), "%.1f C", temperature);
+    drawPanel(123, 207, "TEMP", environmentValid ? buffer : "--");
 
-    drawPanel(123, 207, "PRESS hPa", environmentValid ? buffer : "--");
-    tft.fillRect(0, 250, SCREEN_W, 12, BG_COLOR);
-    tft.setTextSize(1);
-    tft.setTextColor(CYAN_COLOR, BG_COLOR);
-    tft.setCursor(5, 252);
-    if (isfinite(weatherSeaPressure)) tft.printf("SLP~%.1f ", weatherSeaPressure);
-    else tft.print("SLP -- ");
-    if (isfinite(weatherDewPoint)) tft.printf("DP %.1fC", weatherDewPoint);
-    if (weatherTrendMinutes>0) tft.printf(" %dm", weatherTrendMinutes);
-    if (weatherStatus==2) tft.print(" FALL");
-    else if (weatherStatus==3) tft.print(" RISE");
-    else if (weatherStatus==1) tft.print(" STBL");
 }
 
 // =======================
@@ -312,6 +300,8 @@ void drawSettings()
 
     drawStorageInfo();
 
+    drawButton(25, 215, 190, 40, "SENSOR LOG", CYAN_COLOR);
+
     drawButton(
         25, 165, 190, 40,
         "RESET RIDE", YELLOW_COLOR
@@ -322,3 +312,21 @@ void drawSettings()
         "BACK", CYAN_COLOR
     );
 }
+
+ // Live diagnostic page. Pressure is station pressure, not sea-level pressure.
+ void drawSensorLog() {
+    tft.fillScreen(BG_COLOR);
+    tft.fillRect(0, 0, SCREEN_W, 35, PANEL_COLOR);
+    drawCenteredText("SENSOR LOG", 120, 9, 2, CYAN_COLOR);
+    tft.setTextSize(2);
+    tft.setTextColor(WHITE_COLOR, BG_COLOR);
+    tft.setCursor(8, 48); tft.printf("T: %.1f C", temperature);
+    tft.setCursor(8, 72); tft.printf("RH: %.1f %%", humidity);
+    tft.setCursor(8, 96); tft.printf("P: %.1f hPa", pressure);
+    tft.setCursor(8, 120); tft.printf("GPS: %.0f m", gpsHasFix() ? gpsAltitudeValue() : NAN);
+    tft.setCursor(8, 144); tft.printf("ALT: %.0f m", environmentValid ? baroAltitude : NAN);
+    tft.setCursor(8, 168); tft.printf("HDOP: %.1f", gpsHdop());
+    tft.setCursor(8, 192); tft.printf("P0: %.2f hPa", seaLevelPressure);
+    tft.setCursor(8, 216); tft.printf("ENV: %s", environmentValid ? "OK" : "ERROR");
+    drawButton(35, 270, 170, 40, "BACK", CYAN_COLOR);
+ }
