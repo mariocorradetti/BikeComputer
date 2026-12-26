@@ -6,6 +6,7 @@
 
 // GPS state is owned by this translation unit.
 bool gpsFresh() { return BikeGps::fresh(); }
+float gpsSpeedKmh() { return BikeGps::speedKmh(); }
 bool gpsHasFix() { return BikeGps::hasFix(); }
 int gpsSatellites() { return BikeGps::satellites; }
 double gpsLatitude() { return BikeGps::lat; }
