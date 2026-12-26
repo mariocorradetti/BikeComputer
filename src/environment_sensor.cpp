@@ -10,6 +10,8 @@ bool environmentValid = false;
 float humidity = NAN, ascentMeters = 0, seaLevelPressure = 1013.25f;
 namespace {
 float altitudeFiltered = NAN, ascentAnchor = NAN, gradeAnchor = NAN, gradeDistance = 0;
+float altitudeOffset = NAN;
+unsigned long lastCorrection = 0;
 bool wasRunning = false;
 void invalidateEnvironment() {
     environmentValid = false;
@@ -29,7 +31,22 @@ void updateBarometer(float p) {
     if (!isfinite(altitude)) return;
     if (!isfinite(altitudeFiltered)) altitudeFiltered = altitude;
     else altitudeFiltered += 0.25f * (altitude - altitudeFiltered);
-    baroAltitude = altitudeFiltered;
+    // GPS absolute reference, barometer for short-term changes.
+    extern bool gpsHasFix();
+    extern float gpsAltitudeValue(), gpsHdop();
+    float gpsH = gpsAltitudeValue(), hdop = gpsHdop();
+    unsigned long now = millis();
+    if (gpsHasFix() && isfinite(gpsH) && gpsH > -500 && gpsH < 9000 &&
+        isfinite(hdop) && hdop > 0 && hdop < 2.0f) {
+        float target = gpsH - altitudeFiltered;
+        if (!isfinite(altitudeOffset)) altitudeOffset = target;
+        else if (lastCorrection) {
+            float dt = fminf((now - lastCorrection) / 1000.0f, 5.0f);
+            altitudeOffset += (1.0f - expf(-dt / 120.0f)) * (target - altitudeOffset);
+        }
+        lastCorrection = now;
+    } else lastCorrection = 0;
+    baroAltitude = altitudeFiltered + (isfinite(altitudeOffset) ? altitudeOffset : 0.0f);
     if (!rideRunning) {
         wasRunning = false;
         slope = 0;
