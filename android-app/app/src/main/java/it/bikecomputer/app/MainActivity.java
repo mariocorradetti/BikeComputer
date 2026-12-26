@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
         if(page==3 && gpsEventsView!=null) gpsEventsView.setText(gpsEvents);
     }
     private LiveMap liveMap;
+    private static final UUID WEATHER = UUID.fromString("7e8a000b-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
     private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
     private volatile long envTime;
@@ -366,6 +367,16 @@ public class MainActivity extends Activity {
         }
     };
 
+    private void subscribeWeather(BluetoothGatt g) {
+        BluetoothGattService svc=g.getService(SERVICE);
+        BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(WEATHER);
+        if(c==null || !g.setCharacteristicNotification(c,true)) { subscribeGps(g); return; }
+        BluetoothGattDescriptor d=c.getDescriptor(CCC);
+        if(d==null) { subscribeGps(g); return; }
+        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        if(!g.writeDescriptor(d)) subscribeGps(g);
+    }
+
     private void subscribeEnvironment(BluetoothGatt g) {
         BluetoothGattService service = g.getService(SERVICE);
         BluetoothGattCharacteristic c = service == null ? null : service.getCharacteristic(ENV);
@@ -467,7 +478,7 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { if(result==0) reconnectAttempts=0; status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { if(g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeGpsSignal(g); else if (result == 0 && GPS_SIGNAL.equals(d.getCharacteristic().getUuid())) subscribeGpsDetail(g); else if (result == 0 && GPS_DETAIL.equals(d.getCharacteristic().getUuid())) subscribeGpsRaw(g); else if (result == 0 && GPS_RAW.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+            runOnUiThread(() -> { if (g == gatt) { if(result==0) reconnectAttempts=0; status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { subscribeWeather(g); } else if (result == 0 && WEATHER.equals(d.getCharacteristic().getUuid())) { subscribeGps(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeGpsSignal(g); else if (result == 0 && GPS_SIGNAL.equals(d.getCharacteristic().getUuid())) subscribeGpsDetail(g); else if (result == 0 && GPS_DETAIL.equals(d.getCharacteristic().getUuid())) subscribeGpsRaw(g); else if (result == 0 && GPS_RAW.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
@@ -529,6 +540,13 @@ public class MainActivity extends Activity {
                 ByteBuffer gps=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 double lat=gps.getDouble(), lon=gps.getDouble(); int flags=gps.getInt();
                 runOnUiThread(() -> { if(g==gatt) { boolean recording=sessions.recording() && !sessions.paused(); if ((page==4 || recording) && uiDue(lastMapUi)) { lastMapUi=android.os.SystemClock.elapsedRealtime(); liveMap.update((flags&1)!=0,lat,lon,(flags&2)!=0 ? (flags>>>8)&255 : -1, recording); } } });
+                return;
+            }
+            if (WEATHER.equals(c.getUuid())) {
+                if(data==null || data.length<20) return;
+                ByteBuffer w=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+                int status=w.getInt(); float sea=w.getFloat(), dew=w.getFloat(), trend=w.getFloat();
+                runOnUiThread(() -> { if(g==gatt && page==0) dashboard.weather(sea,dew,trend,status); });
                 return;
             }
             if (ENV.equals(c.getUuid())) {

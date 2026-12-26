@@ -17,6 +17,7 @@ final class Dashboard {
     final LinearLayout root;
     final TextView status, speed, distance, time, altitude, grade, temp, pressure, humidity, ascent;
     final Button connect, history;
+    final TextView weatherInfo;
     Dashboard(Activity a) {
         this.a=a;
         root=new LinearLayout(a); root.setOrientation(1); root.setBackgroundColor(BG);
@@ -38,6 +39,7 @@ final class Dashboard {
         temp=metric(row,"TEMPERATURA","°C"); pressure=metric(row,"PRESSIONE","hPa");
         row=row(); root.addView(row,params(-1,-2,10));
         humidity=metric(row,"UMIDITÀ","%"); ascent=metric(row,"SALITA +","m");
+        weatherInfo=label("Meteo locale: —",15,MUTED); root.addView(weatherInfo,params(-1,-2,12));
         TextView note=label("Registrazione automatica dal ciclocomputer",13,MUTED); root.addView(note,params(-1,-2,18));
         history=button("Storico uscite",false); root.addView(history);
     }
@@ -73,5 +75,9 @@ final class Dashboard {
         altitude.setText(fmt("%.1f",alt));grade.setText(fmt("%.1f",g));
     }
     void environment(float t,float p,float h,float a){temp.setText(fmt("%.1f",t));pressure.setText(fmt("%.1f",p));humidity.setText(fmt("%.1f",h));ascent.setText(fmt("%.0f",a));}
-    void clear(){speed.setText("—");distance.setText("—");time.setText("—");altitude.setText("—");grade.setText("—");environment(Float.NaN,Float.NaN,Float.NaN,Float.NaN);}
+    void weather(float sea,float dew,float trend,int status){
+        String state=status==2?"Pressione in calo":status==3?"Pressione in aumento":status==1?"Pressione stabile":"Trend non disponibile";
+        weatherInfo.setText("Meteo locale (stima)\nPressione al mare: "+fmt("%.1f",sea)+" hPa\nPunto di rugiada: "+fmt("%.1f",dew)+" °C\nVariazione 3h: "+fmt("%.1f",trend)+" hPa\n"+state);
+    }
+    void clear(){weatherInfo.setText("Meteo locale: —");speed.setText("—");distance.setText("—");time.setText("—");altitude.setText("—");grade.setText("—");environment(Float.NaN,Float.NaN,Float.NaN,Float.NaN);}
 }

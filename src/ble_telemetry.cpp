@@ -1,6 +1,7 @@
 #include "ble_telemetry.h"
 #include "bike_computer.h"
 #include "environment_sensor.h"
+#include "weather.h"
 #include <BLE.h>
 #include "storage.h"
 #include <freertos/FreeRTOS.h>
@@ -17,6 +18,7 @@ static const BLEUUID SERVICE_UUID("7e8a0001-6f43-4b9e-9f62-4b696b65434f");
 static const BLEUUID DATA_UUID("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
 static BLECharacteristic telemetry;
 static BLECharacteristic environmentTelemetry;
+static BLECharacteristic weatherTelemetry;
 static BLECharacteristic gpsTelemetry;
 static BLECharacteristic gpsDiagnostic;
 static BLECharacteristic gpsSignal;
@@ -85,6 +87,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     gpsRaw = service.createCharacteristic(
         BLEUUID("7e8a000a-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    weatherTelemetry = service.createCharacteristic(
+        BLEUUID("7e8a000b-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -270,5 +275,14 @@ void updateBleTelemetry() {
         static_assert(sizeof(EnvPacket) == 20, "Environmental BLE packet");
         environmentTelemetry.setValue((const uint8_t*)&env, sizeof(env));
         environmentTelemetry.notify();
+    }
+    if (weatherTelemetry && weatherTelemetry.getSubscribedCount() > 0) {
+        struct __attribute__((packed)) WeatherPacket {
+            uint32_t status;
+            float seaPressure, dewPoint, trend3h, reserved;
+        } w = {(uint32_t)weatherStatus, weatherSeaPressure, weatherDewPoint, weatherTrend3h, NAN};
+        static_assert(sizeof(WeatherPacket)==20, "Weather packet");
+        weatherTelemetry.setValue((const uint8_t*)&w, sizeof(w));
+        weatherTelemetry.notify();
     }
 }
