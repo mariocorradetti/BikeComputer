@@ -24,7 +24,7 @@ static BLECharacteristic gpsDiagnostic;
 static BLECharacteristic gpsSignal;
 static BLECharacteristic gpsSatellitesDetail;
 static BLECharacteristic gpsRaw;
-extern void gpsRawSentence(bool, char*, size_t);
+extern void gpsRawSentence(uint8_t, char*, size_t);
 extern uint32_t gpsChecksumOk(), gpsChecksumBad(), gpsChecksumMissing(), gpsRxBytes();
 extern int gpsSatelliteSnr(int);
 extern uint32_t gpsOverflowCount();
@@ -181,8 +181,8 @@ static void rawGpsTick() {
     uint32_t now=millis();
     if (now-last<50) return;
     if (!length) {
-        kind ^= 1; // 0=GGA, 1=GSV
-        gpsRawSentence(kind!=0,line,sizeof(line));
+        kind = (kind+1)%3; // 0=GGA, 1=GSV, 2=GSA
+        gpsRawSentence(kind,line,sizeof(line));
         length=strlen(line); offset=0; ++seq;
         if (!length) { last=now; return; }
     }
