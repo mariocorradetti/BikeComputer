@@ -34,7 +34,7 @@ static uint32_t ggaCount=0, gsvCount=0, overflowCount=0;
 static uint32_t gsvLast=0, gsvCycle=0;
 static int visible=-1, snr[33], pendingSnr[33];
 static bool gsvActive=false;
-static char rawGga[160]={}, rawGsv[160]={};
+static char rawGga[160]={}, rawGsv[160]={}, rawGsa[160]={};
 static uint32_t firstFixMs=0;
 static bool firstFixSeen=false;
 static int powerMode=-1;
@@ -204,6 +204,7 @@ inline void update() {
             if(strlen(line)>=7 && line[0]==0x24 && line[6]==',') {
                 if(!strncmp(line+3,"GGA,",4)) strlcpy(rawGga,line,sizeof(rawGga));
                 if(!strncmp(line+3,"GSV,",4)) strlcpy(rawGsv,line,sizeof(rawGsv));
+                if(!strncmp(line+3,"GSA,",4)) strlcpy(rawGsa,line,sizeof(rawGsa));
             }
             parseGga(line); parseGsv(line);
             // Raw NMEA logging disabled to avoid blocking the main loop.
