@@ -461,10 +461,10 @@ public class MainActivity extends Activity {
             String[] f=line.split(",",-1);
             int used=0;
             for(int i=3;i<=14 && i<f.length;i++) if(!f[i].trim().isEmpty()) used++;
-            out.append("\\n").append(name).append(": ").append(used);
+            out.append("\n").append(name).append(": ").append(used);
             any=true;
         }
-        if(!any) out.append("\\nNessun GSA recente");
+        if(!any) out.append("\nNessun GSA recente");
         return out.toString();
     }
 
@@ -496,8 +496,7 @@ public class MainActivity extends Activity {
             if(kind==2 && page==3 && constellationView!=null) {
                 String label=constellationLabel(rawGsa);
                 constellationView.setText(constellationSummary());
-                constellationView.setTextColor(label.endsWith(": GPS") ? 0xff4ade80 :
-                    label.startsWith("Ultima costellazione GSA:") && !label.endsWith("Non identificata") ? 0xffffc857 : Dashboard.MUTED);
+                constellationView.setTextColor(Dashboard.TEXT);
             }
             if(page==3 && rawGpsView!=null && uiDue(lastRawUi)) { lastRawUi=android.os.SystemClock.elapsedRealtime(); rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv+"\nGSA: "+rawGsa+"\n"+constellationLabel(rawGsa)); }
         }
