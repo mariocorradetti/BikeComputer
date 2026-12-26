@@ -455,3 +455,11 @@ void handleStorageSerial() {
         else command = "";
     }
 }
+
+// Close the current recording without clearing ride statistics or old files.
+void finishRideRecording() {
+    rideRunning = false;
+    speedKmh = 0;
+    if (sessionPath.length()) finishSession();
+    wasRunning = false;
+}
