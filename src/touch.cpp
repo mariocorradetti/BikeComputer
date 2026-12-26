@@ -2,6 +2,7 @@
 #include "environment_sensor.h"
 
 void changeMapZoom(int delta);
+void finishRideRecording();
 void renderOfflineMap();
 void drawMapZoomControls();
 
@@ -112,6 +113,11 @@ void handleTouch(int x, int y)
         if (x >= 25 && x <= 215 && y >= 215 && y <= 255) {
             currentScreen = LOG_SCREEN;
             drawSensorLog();
+        }
+        else if (x >= 25 && x <= 215 && y >= 45 && y <= 77) {
+            finishRideRecording();
+            currentScreen = DASHBOARD;
+            drawDashboard();
         }
         // Reset ride
         if (x >= 25 && x <= 215 &&
