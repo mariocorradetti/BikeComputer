@@ -16,6 +16,7 @@ final class LiveMap {
     private double lat, lon;
     private int sats=-1;
     private boolean ready;
+    private String pendingTrack;
     LiveMap(Activity a) {
         this.a=a;
         label=new TextView(a);
@@ -27,7 +28,7 @@ final class LiveMap {
         map.getSettings().setAllowContentAccess(false);
         map.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return true; }
-            @Override public void onPageFinished(WebView v,String url) { ready=true; render(false); }
+            @Override public void onPageFinished(WebView v,String url) { ready=true; if(pendingTrack!=null) showTrackJson(pendingTrack); else render(false); }
         });
         String html="<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
           +"<link rel='stylesheet' href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'>"
@@ -48,6 +49,7 @@ final class LiveMap {
           +"function lost(){if(marker&&m)m.removeLayer(marker);last=null;}"
           +"function center(){follow=true;if(m&&marker)m.setView(marker.getLatLng(),16);}"
           +"function clearTrack(){if(line)line.setLatLngs([]);last=null;}"
+          +"function savedTrack(parts){if(!m||!line)return;line.setLatLngs(parts);last=null;var b=line.getBounds();if(b.isValid())m.fitBounds(b,{padding:[20,20],maxZoom:17});}"
           +"</script></body></html>";
         map.loadDataWithBaseURL("https://bikecomputer.local/",html,"text/html","UTF-8",null);
     }
@@ -67,6 +69,24 @@ final class LiveMap {
         if(!ready)return;
         String js=valid?String.format(Locale.US,"pos(%.8f,%.8f,%s)",lat,lon,recording?"true":"false"):"lost()";
         map.evaluateJavascript(js,null);
+    }
+    void showTrack(org.json.JSONObject ride) {
+        org.json.JSONArray parts=new org.json.JSONArray(), segment=null;
+        org.json.JSONArray samples=ride.optJSONArray("samples");
+        if(samples!=null) for(int i=0;i<samples.length();i++) {
+            org.json.JSONObject sample=samples.optJSONObject(i);
+            double lat=sample==null?Double.NaN:sample.optDouble("latitude",Double.NaN);
+            double lon=sample==null?Double.NaN:sample.optDouble("longitude",Double.NaN);
+            if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180) { segment=null; continue; }
+            if(segment==null) { segment=new org.json.JSONArray(); parts.put(segment); }
+            org.json.JSONArray point=new org.json.JSONArray(); point.put(lat); point.put(lon); segment.put(point);
+        }
+        pendingTrack=parts.toString();
+        label.setText(parts.length()==0?"Nessuna traccia GPS salvata":"Percorso registrato");
+        if(ready) showTrackJson(pendingTrack);
+    }
+    private void showTrackJson(String json) {
+        map.evaluateJavascript("savedTrack("+json+")",null);
     }
     void center(){if(ready) map.evaluateJavascript("center()",null);}
     void clearTrack(){if(ready) map.evaluateJavascript("clearTrack()",null);}
