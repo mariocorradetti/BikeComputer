@@ -687,9 +687,25 @@ public class MainActivity extends Activity {
                 dialog.setNeutralButton("Elimina", (dd, which) -> confirmDelete(o.optString("id")));
                 dialog.setPositiveButton("Rinomina", (dd, which) -> renameActivity(o));
             }
+            if (o.has("end")) {
+                dialog.setNegativeButton("Mappa", (dd, which) -> showSavedMap(o));
+                dialog.setPositiveButton("Grafici", (dd, which) -> RideCharts.show(this, o));
+                dialog.setNeutralButton("Elimina", (dd, which) -> confirmDelete(o.optString("id")));
+            }
             dialog.show();
         }).setNeutralButton("Elimina storico", (d, which) -> confirmDelete(null))
           .setNegativeButton("Chiudi", null).show();
+    }
+
+    private void showSavedMap(org.json.JSONObject ride) {
+        LiveMap saved = new LiveMap(this);
+        saved.showTrack(ride);
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
+        layout.addView(saved.status());
+        layout.addView(saved.view(), new android.widget.LinearLayout.LayoutParams(-1, dashboard.dp(400)));
+        new android.app.AlertDialog.Builder(this).setTitle("Percorso GPS")
+            .setView(layout).setPositiveButton("Chiudi", null).show();
     }
 
     private void renameActivity(org.json.JSONObject o) {
