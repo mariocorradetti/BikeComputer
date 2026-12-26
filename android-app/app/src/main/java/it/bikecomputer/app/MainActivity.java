@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     private static final UUID GPS_SIGNAL = UUID.fromString("7e8a0008-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID GPS_RAW = UUID.fromString("7e8a000a-6f43-4b9e-9f62-4b696b65434f");
     private TextView rawGpsView;
+    private TextView constellationView;
     private String rawGga="—", rawGsv="—", rawGsa="—";
     private final StringBuilder rawBuffer=new StringBuilder();
     private int rawSeq=-1, rawKind=-1, rawNext=0;
@@ -279,6 +280,8 @@ public class MainActivity extends Activity {
                 content.addView(dashboard.label("Diagnostica GPS",20,Dashboard.TEXT));
                 gpsDiagView=dashboard.label(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText,16,Dashboard.TEXT);
                 content.addView(gpsDiagView);
+                constellationView=dashboard.label(constellationLabel(rawGsa),18,Dashboard.MUTED);
+                content.addView(constellationView);
                 content.addView(dashboard.label("Eventi GPS · telefono",20,Dashboard.TEXT));
                 TextView events=dashboard.label(gpsEvents.isEmpty()?"Nessun evento":gpsEvents,14,Dashboard.MUTED);
                 gpsEventsView=events; events.setTextIsSelectable(true); content.addView(events);
@@ -460,6 +463,12 @@ public class MainActivity extends Activity {
         if((data[2]&128)!=0) {
             String line=rawBuffer.toString(); rawSeq=-1;
             if(kind==0) rawGga=line; else if(kind==1) rawGsv=line; else rawGsa=line;
+            if(kind==2 && page==3 && constellationView!=null) {
+                String label=constellationLabel(rawGsa);
+                constellationView.setText(label);
+                constellationView.setTextColor(label.endsWith(": GPS") ? 0xff4ade80 :
+                    label.startsWith("Ultima costellazione GSA:") && !label.endsWith("Non identificata") ? 0xffffc857 : Dashboard.MUTED);
+            }
             if(page==3 && rawGpsView!=null && uiDue(lastRawUi)) { lastRawUi=android.os.SystemClock.elapsedRealtime(); rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv+"\nGSA: "+rawGsa+"\n"+constellationLabel(rawGsa)); }
         }
     }
