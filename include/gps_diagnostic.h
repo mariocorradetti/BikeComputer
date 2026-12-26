@@ -40,6 +40,7 @@ static bool firstFixSeen=false;
 static int powerMode=-1;
 static uint32_t lastFixTime=0, fixLostAt=0;
 static bool previousFix=false;
+static uint32_t fixLossCount=0;
 static float hdop=NAN, altitude=NAN;
 static double lat=NAN, lon=NAN;
 static const char* const path="/gps_diagnostic.csv";
@@ -215,7 +216,7 @@ inline void update() {
     uint32_t now=millis();
     bool currentFix=hasFix();
     if(currentFix) { lastFixTime=now; fixLostAt=0; }
-    else if(previousFix) fixLostAt=now;
+    else if(previousFix) { fixLostAt=now; ++fixLossCount; }
     previousFix=currentFix;
     if(recording && now-lastSample>=1000) {
         lastSample=now;
