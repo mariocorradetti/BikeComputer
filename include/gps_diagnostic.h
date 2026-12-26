@@ -35,6 +35,32 @@ static uint32_t gsvLast=0, gsvCycle=0;
 static int visible=-1, snr[33], pendingSnr[33];
 static bool gsvActive=false;
 static char rawGga[160]={}, rawGsv[160]={}, rawGsa[160]={};
+// Keep recent GSA sentences per talker/system; BLE must not sample only the last one.
+static char gsaCache[12][160]={};
+static uint32_t gsaSeen[12]={};
+static uint16_t gsaKey[12]={};
+inline void rememberGsa(const char* line) {
+    uint16_t key=((uint16_t)(uint8_t)line[1]<<8)|(uint8_t)line[2];
+    if(line[1]=='G' && line[2]=='N') {
+        int field=0; const char* p=line;
+        while(*p && field<18) { if(*p++==',') ++field; }
+        if(field==18 && *p>='1' && *p<='9') key=(uint16_t)(0x100+(*p-'0'));
+    }
+    int slot=-1;
+    for(int i=0;i<12;i++) if(gsaSeen[i] && gsaKey[i]==key) { slot=i; break; }
+    if(slot<0) for(int i=0;i<12;i++) if(!gsaSeen[i] || millis()-gsaSeen[i]>10000) { slot=i; break; }
+    if(slot<0) return;
+    gsaKey[slot]=key; gsaSeen[slot]=millis(); if(!gsaSeen[slot]) gsaSeen[slot]=1;
+    strlcpy(gsaCache[slot],line,sizeof(gsaCache[slot]));
+}
+inline void nextGsa(char* out,size_t size) {
+    static int cursor=0;
+    for(int n=0;n<12;n++) {
+        int i=cursor; cursor=(cursor+1)%12;
+        if(gsaSeen[i] && millis()-gsaSeen[i]<5000) { strlcpy(out,gsaCache[i],size); return; }
+    }
+    if(size) out[0]=0;
+}
 static uint32_t firstFixMs=0;
 static bool firstFixSeen=false;
 static int powerMode=-1;
@@ -204,7 +230,7 @@ inline void update() {
             if(strlen(line)>=7 && line[0]==0x24 && line[6]==',') {
                 if(!strncmp(line+3,"GGA,",4)) strlcpy(rawGga,line,sizeof(rawGga));
                 if(!strncmp(line+3,"GSV,",4)) strlcpy(rawGsv,line,sizeof(rawGsv));
-                if(!strncmp(line+3,"GSA,",4)) strlcpy(rawGsa,line,sizeof(rawGsa));
+                if(!strncmp(line+3,"GSA,",4)) { strlcpy(rawGsa,line,sizeof(rawGsa)); rememberGsa(line); }
             }
             parseGga(line); parseGsv(line);
             // Raw NMEA logging disabled to avoid blocking the main loop.
