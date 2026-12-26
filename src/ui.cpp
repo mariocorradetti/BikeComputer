@@ -1,5 +1,6 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
+#include "weather.h"
 #include "storage.h"
 // Live GPS state from the main firmware.
 bool gpsFresh();
@@ -164,12 +165,14 @@ void drawData()
     drawPanel(123, 207, "PRESS hPa", environmentValid ? buffer : "--");
     tft.fillRect(0, 250, SCREEN_W, 12, BG_COLOR);
     tft.setTextSize(1);
-    tft.setTextColor(environmentValid ? CYAN_COLOR : GRAY_COLOR);
+    tft.setTextColor(CYAN_COLOR, BG_COLOR);
     tft.setCursor(5, 252);
-    if (environmentValid && isfinite(humidity))
-        tft.printf("TEMP %.1f C  UP %.0fm", temperature, ascentMeters);
-    else if (environmentValid) tft.printf("UP %.0fm", ascentMeters);
-    else tft.print("ENV offline");
+    if (isfinite(weatherSeaPressure)) tft.printf("SLP~%.1f ", weatherSeaPressure);
+    else tft.print("SLP -- ");
+    if (isfinite(weatherDewPoint)) tft.printf("DP %.1fC", weatherDewPoint);
+    if (weatherStatus==2) tft.print(" FALL");
+    else if (weatherStatus==3) tft.print(" RISE");
+    else if (weatherStatus==1) tft.print(" STBL");
 }
 
 // =======================

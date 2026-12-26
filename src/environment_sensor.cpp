@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "bike_computer.h"
 #include "environment_sensor.h"
+#include "weather.h"
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
 #include <Adafruit_BME280.h>
@@ -154,6 +155,7 @@ void updateEnvironmentSensor()
     humidity = sensor == Sensor::BME280 ? bme.readHumidity() : NAN;
     environmentValid = true;
     updateBarometer(pressure);
+    updateWeather();
     Serial.printf("[ENV] T=%.2f C  P=%.2f hPa", temperature, pressure);
     if (sensor == Sensor::BME280) Serial.printf("  RH=%.1f %%", humidity);
     Serial.println();

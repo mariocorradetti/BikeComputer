@@ -1,6 +1,7 @@
 #include "storage.h"
 #include "bike_computer.h"
 #include "environment_sensor.h"
+#include "weather.h"
 #include <LittleFS.h>
 #include <SD_MMC.h>
 #include <FS.h>
@@ -127,7 +128,7 @@ static bool openSession() {
         logFile = activeFS->open(path, FILE_WRITE);
         if (!logFile) return false;
         sessionPath = path;
-        if (!logFile.println("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct")) {
+        if (!logFile.println("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct,sea_pressure_hpa,dew_point_c,pressure_trend_3h_hpa")) {
             logFile.close();
             return false;
         }
@@ -183,8 +184,15 @@ void updateStorage() {
     if (environmentValid) {
         written += logFile.printf("%.2f,%.2f,", temperature, pressure);
         if (isfinite(humidity)) written += logFile.printf("%.2f", humidity);
-        written += logFile.println();
-    } else written += logFile.println(",,");
+    } else written += logFile.print(",,");
+    // Append derived weather data; empty fields mean unavailable.
+    written += logFile.print(",");
+    if (isfinite(weatherSeaPressure)) written += logFile.printf("%.2f", weatherSeaPressure);
+    written += logFile.print(",");
+    if (isfinite(weatherDewPoint)) written += logFile.printf("%.2f", weatherDewPoint);
+    written += logFile.print(",");
+    if (isfinite(weatherTrend3h)) written += logFile.printf("%.2f", weatherTrend3h);
+    written += logFile.println();
     if (!written || logFile.getWriteError()) {
         Serial.println("[RIDE] Write error; recording stopped");
         logFile.flush(); logFile.close();
