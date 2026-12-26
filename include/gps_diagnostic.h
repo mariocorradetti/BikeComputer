@@ -152,6 +152,26 @@ inline void parseGga(const char* src) {
         if(!firstFixSeen && isfinite(lat) && isfinite(lon)) { firstFixMs=millis(); firstFixSeen=true; }
     }
 }
+// RMC speed over ground (knots -> km/h). Accept only checksum-valid, active fixes.
+static float speedOverGroundKmh=NAN;
+static uint32_t lastRmc=0;
+inline void parseRmc(const char* src) {
+    if(strncmp(src,"$GPRMC,",7) && strncmp(src,"$GNRMC,",7)) return;
+    lastRmc=millis(); speedOverGroundKmh=NAN;
+    const char* star=strchr(src,'*');
+    if(!star || !star[1] || !star[2] || star[3]) return;
+    int a=hexDigit(star[1]), b=hexDigit(star[2]);
+    if(a<0 || b<0) return;
+    uint8_t sum=0; for(const char* q=src+1;q<star;++q) sum^=(uint8_t)*q;
+    if(sum!=((a<<4)|b)) return;
+    char copy[160]; strlcpy(copy,src,sizeof(copy));
+    char* f[8]={}; int n=0; char* p=copy;
+    while(n<8 && p) { f[n++]=p; char* c=strchr(p,','); if(c) { *c=0; p=c+1; } else p=nullptr; }
+    if(n<8 || strcmp(f[2],"A") || !*f[7]) return;
+    char* end=nullptr; double knots=strtod(f[7],&end);
+    if(end==f[7] || (*end && *end!='*') || !isfinite(knots) || knots<0 || knots>150) return;
+    speedOverGroundKmh=knots*1.852;
+}
 // GPS GSV only (GP talker); signal strength in dB-Hz, PRN 1..32.
 inline void parseGsv(const char* src) {
     if(strncmp(src,"$GPGSV,",7)) return;
@@ -178,6 +198,10 @@ inline int maxSnr() { int m=-1; if(gsvFresh()) for(int i=1;i<=32;i++) if(snr[i]>
 inline int trackedSnr() { int n=0; if(!gsvFresh()) return -1; for(int i=1;i<=32;i++) if(snr[i]>0) ++n; return n; }
 inline bool fresh() { return lastGga && millis()-lastGga<3000; }
 inline bool hasFix() { return fresh() && fixQuality>0 && isfinite(lat) && isfinite(lon); }
+inline float speedKmh() {
+    return hasFix() && lastRmc && millis()-lastRmc<3000 && isfinite(speedOverGroundKmh)
+        ? speedOverGroundKmh : NAN;
+}
 // Consume UBX frames separately so binary bytes never enter the NMEA parser.
 inline bool consumeUbx(uint8_t c) {
     static uint8_t state=0, cls=0, id=0, a=0,b=0, gotA=0;
@@ -232,7 +256,7 @@ inline void update() {
                 if(!strncmp(line+3,"GSV,",4)) strlcpy(rawGsv,line,sizeof(rawGsv));
                 if(!strncmp(line+3,"GSA,",4)) { strlcpy(rawGsa,line,sizeof(rawGsa)); rememberGsa(line); }
             }
-            parseGga(line); parseGsv(line);
+            parseGga(line); parseRmc(line); parseGsv(line);
             // Raw NMEA logging disabled to avoid blocking the main loop.
             ++lines; collecting=false;
         } else if(c!='\r') {
