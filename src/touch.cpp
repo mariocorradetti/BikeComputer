@@ -99,9 +99,20 @@ void handleTouch(int x, int y)
         }
     }
 
+    else if (currentScreen == LOG_SCREEN) {
+        if (x >= 35 && x <= 205 && y >= 270 && y <= 310) {
+            currentScreen = SETTINGS_SCREEN;
+            drawSettings();
+        }
+    }
+
     // SETTINGS SCREEN
     else if (currentScreen == SETTINGS_SCREEN)
     {
+        if (x >= 25 && x <= 215 && y >= 215 && y <= 255) {
+            currentScreen = LOG_SCREEN;
+            drawSensorLog();
+        }
         // Reset ride
         if (x >= 25 && x <= 215 &&
             y >= 165 && y <= 205)
