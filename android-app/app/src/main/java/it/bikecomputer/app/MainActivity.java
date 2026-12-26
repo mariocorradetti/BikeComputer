@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private static final UUID GPS_SIGNAL = UUID.fromString("7e8a0008-6f43-4b9e-9f62-4b696b65434f");
     private static final UUID GPS_RAW = UUID.fromString("7e8a000a-6f43-4b9e-9f62-4b696b65434f");
     private TextView rawGpsView;
-    private String rawGga="—", rawGsv="—";
+    private String rawGga="—", rawGsv="—", rawGsa="—";
     private final StringBuilder rawBuffer=new StringBuilder();
     private int rawSeq=-1, rawKind=-1, rawNext=0;
     private static final UUID GPS_DETAIL = UUID.fromString("7e8a0009-6f43-4b9e-9f62-4b696b65434f");
@@ -286,7 +286,7 @@ public class MainActivity extends Activity {
                 clearGps.setOnClickListener(v->{ gpsEvents=""; getSharedPreferences("gps_debug",0).edit().remove("events").apply(); events.setText("Nessun evento"); });
                 content.addView(clearGps);
                 content.addView(dashboard.label("RAW GPS · NMEA originali",20,Dashboard.TEXT));
-                rawGpsView=dashboard.label("GGA: "+rawGga+"\nGSV: "+rawGsv,14,Dashboard.TEXT);
+                rawGpsView=dashboard.label("GGA: "+rawGga+"\nGSV: "+rawGsv+"\nGSA: "+rawGsa+"\n"+constellationLabel(rawGsa),14,Dashboard.TEXT);
                 rawGpsView.setTextIsSelectable(true);
                 content.addView(rawGpsView);
                 content.addView(dashboard.label("Tempo primo fix dall'avvio del dispositivo. HDOP più basso indica geometria migliore.",13,Dashboard.MUTED));
@@ -435,18 +435,32 @@ public class MainActivity extends Activity {
         if(!g.writeDescriptor(d)) subscribeArchive(g);
     }
 
+    // GSA identifies the constellation used for a solution, not merely visible satellites.
+    private static String constellationLabel(String line) {
+        if(line==null || !line.startsWith("$") || !line.contains("GSA,")) return "Costellazione: —";
+        String[] f=line.split(",",-1);
+        if(f.length<3 || !"3".equals(f[2]) && !"2".equals(f[2])) return "Costellazione: nessun fix GSA";
+        String talker=line.substring(1,3);
+        String name="GP".equals(talker)?"GPS": "GL".equals(talker)?"GLONASS": "GA".equals(talker)?"Galileo": "GB".equals(talker)||"BD".equals(talker)?"BeiDou": "GQ".equals(talker)?"QZSS": "GI".equals(talker)?"NavIC": "Non identificata";
+        if("GN".equals(talker) && f.length>18) {
+            String id=f[18].split("\\*",-1)[0];
+            name="1".equals(id)?"GPS": "2".equals(id)?"GLONASS": "3".equals(id)?"Galileo": "4".equals(id)?"BeiDou": "5".equals(id)?"QZSS": "6".equals(id)?"NavIC":"Non identificata";
+        }
+        return "Ultima costellazione GSA: "+name;
+    }
+
     private void receiveRawGps(BluetoothGatt g, byte[] data) {
         if(g!=gatt || data==null || data.length<4) return;
         int seq=data[0]&255, kind=data[1]&255, part=data[2]&127;
-        if(kind>1) return;
+        if(kind>2) return;
         if(part==0) { rawBuffer.setLength(0); rawSeq=seq; rawKind=kind; rawNext=0; }
         if(seq!=rawSeq || kind!=rawKind || part!=rawNext) { rawSeq=-1; return; }
         rawBuffer.append(new String(data,3,data.length-3,java.nio.charset.StandardCharsets.US_ASCII));
         rawNext++;
         if((data[2]&128)!=0) {
             String line=rawBuffer.toString(); rawSeq=-1;
-            if(kind==0) rawGga=line; else rawGsv=line;
-            if(page==3 && rawGpsView!=null && uiDue(lastRawUi)) { lastRawUi=android.os.SystemClock.elapsedRealtime(); rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv); }
+            if(kind==0) rawGga=line; else if(kind==1) rawGsv=line; else rawGsa=line;
+            if(page==3 && rawGpsView!=null && uiDue(lastRawUi)) { lastRawUi=android.os.SystemClock.elapsedRealtime(); rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv+"\nGSA: "+rawGsa+"\n"+constellationLabel(rawGsa)); }
         }
     }
 
