@@ -148,15 +148,25 @@ public final class SessionStore {
         File target = new File(dir, id + ".json");
         if (target.exists()) return;
         String[] lines = csv.split("\\r?\\n");
-        if (lines.length < 2 || !lines[0].equals("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct"))
-            throw new IOException("CSV non valido o senza campioni");
+        if (lines.length < 2) throw new IOException("CSV senza campioni");
+        String[] header = lines[0].split(",", -1);
+        String[] required = {"elapsed_ms","speed_kmh","distance_km","altitude_m","grade_pct","temperature_c","pressure_hpa","humidity_pct"};
+        if (header.length < 8) throw new IOException("Intestazione CSV non valida");
+        for (int j=0;j<required.length;j++) if (!header[j].equals(required[j]))
+            throw new IOException("Intestazione CSV non valida");
+        int latIndex=-1, lonIndex=-1, validIndex=-1;
+        for (int j=8;j<header.length;j++) {
+            if (header[j].equals("latitude_deg")) latIndex=j;
+            if (header[j].equals("longitude_deg")) lonIndex=j;
+            if (header[j].equals("gps_valid")) validIndex=j;
+        }
         JSONArray samples = new JSONArray();
         long duration = 0, previous = -1;
         double max = 0, sum = 0, km = 0, firstKm = 0;
         for (int i=1;i<lines.length;i++) {
             if (lines[i].trim().isEmpty()) continue;
             String[] v = lines[i].split(",", -1);
-            if (v.length != 8) throw new IOException("Riga CSV incompleta");
+            if (v.length != header.length) throw new IOException("Riga CSV incompleta");
             long t = Long.parseLong(v[0]);
             double speed = number(v[1]), odo = number(v[2]);
             if (t < previous || t < 0) throw new IOException("Tempo CSV non valido");
@@ -168,6 +178,12 @@ public final class SessionStore {
             if (!v[5].isEmpty()) s.put("temperatureC",number(v[5]));
             if (!v[6].isEmpty()) s.put("pressureHpa",number(v[6]));
             if (!v[7].isEmpty()) s.put("humidityPct",number(v[7]));
+            if (latIndex>=0 && lonIndex>=0 && validIndex>=0 && v[validIndex].equals("1")) {
+                double lat=number(v[latIndex]), lon=number(v[lonIndex]);
+                if (Math.abs(lat)<=90 && Math.abs(lon)<=180) {
+                    s.put("latitude",lat); s.put("longitude",lon);
+                }
+            }
             samples.put(s); max=Math.max(max,speed); sum+=speed;
         }
         if (samples.length()==0) throw new IOException("Nessun campione");
