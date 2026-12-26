@@ -7,6 +7,8 @@ extern bool gpsHasFix();
 extern float gpsAltitudeValue(), gpsHdop();
 float weatherSeaPressure=NAN, weatherTrend3h=NAN, weatherDewPoint=NAN;
 int weatherStatus=0;
+float weatherTrendCurrent=NAN;
+int weatherTrendMinutes=0;
 namespace {
 struct Sample { uint32_t minute; float p; };
 Sample history[181];
@@ -15,7 +17,7 @@ uint32_t lastMinute=UINT32_MAX, lastGood=0;
 float filtered=NAN;
 void clearTrend() {
     count=head=0; lastMinute=UINT32_MAX; filtered=NAN;
-    weatherSeaPressure=weatherTrend3h=NAN; weatherStatus=0;
+    weatherSeaPressure=weatherTrend3h=weatherTrendCurrent=NAN; weatherStatus=0; weatherTrendMinutes=0;
 }
 }
 void updateWeather() {
@@ -32,7 +34,7 @@ void updateWeather() {
         hdop>=2 || hdop<=0 || !isfinite(pressure) || pressure<300 || pressure>1100 ||
         h < -500 || h > 9000) {
         if (lastGood && now-lastGood>10000) { clearTrend(); lastGood=0; }
-        weatherSeaPressure=weatherTrend3h=NAN; weatherStatus=0;
+        weatherSeaPressure=weatherTrend3h=weatherTrendCurrent=NAN; weatherStatus=0; weatherTrendMinutes=0;
         return;
     }
     if (lastGood && now-lastGood>10000) clearTrend();
@@ -50,14 +52,22 @@ void updateWeather() {
         head=(head+1)%181;
         if(count<181) ++count;
     }
-    weatherTrend3h=NAN; weatherStatus=0;
-    for(unsigned i=0;i<count;i++) {
-        const Sample &s=history[(head+181-count+i)%181];
-        uint32_t age=minute-s.minute;
-        if(age>=180 && age<=181) {
-            weatherTrend3h=filtered-s.p;
-            weatherStatus=weatherTrend3h<=-2.0f?2:weatherTrend3h>=2.0f?3:1;
-            break;
+    weatherTrend3h=weatherTrendCurrent=NAN; weatherStatus=0; weatherTrendMinutes=0;
+    // Prefer the longest complete window. Thresholds include a noise floor.
+    const unsigned windows[]={180,60,30,15,5};
+    for(unsigned w:windows) {
+        for(unsigned i=0;i<count;i++) {
+            const Sample &sample=history[(head+181-count+i)%181];
+            uint32_t age=minute-sample.minute;
+            if(age==w) {
+                float delta=filtered-sample.p;
+                if(w==180) weatherTrend3h=delta;
+                weatherTrendCurrent=delta;
+                weatherTrendMinutes=w;
+                float threshold=fmaxf(0.5f,2.0f*w/180.0f);
+                weatherStatus=delta<=-threshold?2:delta>=threshold?3:1;
+                return;
+            }
         }
     }
 }
