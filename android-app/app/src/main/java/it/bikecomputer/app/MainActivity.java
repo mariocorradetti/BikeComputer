@@ -35,11 +35,13 @@ public class MainActivity extends Activity {
     private long gpsDiagTime;
     private int lastGpsFix = -1;
     private String gpsEvents = "";
+    private TextView gpsEventsView;
     private void gpsEvent(String event) {
         String stamp=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date());
         gpsEvents=stamp+" · "+event+"\n"+gpsEvents;
         if(gpsEvents.length()>6000) gpsEvents=gpsEvents.substring(0,6000);
         getSharedPreferences("gps_debug",0).edit().putString("events",gpsEvents).apply();
+        if(page==3 && gpsEventsView!=null) gpsEventsView.setText(gpsEvents);
     }
     private LiveMap liveMap;
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
@@ -265,7 +267,7 @@ public class MainActivity extends Activity {
                 content.addView(gpsDiagView);
                 content.addView(dashboard.label("Eventi GPS · telefono",20,Dashboard.TEXT));
                 TextView events=dashboard.label(gpsEvents.isEmpty()?"Nessun evento":gpsEvents,14,Dashboard.MUTED);
-                events.setTextIsSelectable(true); content.addView(events);
+                gpsEventsView=events; events.setTextIsSelectable(true); content.addView(events);
                 Button clearGps=dashboard.button("Cancella eventi GPS",false);
                 clearGps.setOnClickListener(v->{ gpsEvents=""; getSharedPreferences("gps_debug",0).edit().remove("events").apply(); events.setText("Nessun evento"); });
                 content.addView(clearGps);
