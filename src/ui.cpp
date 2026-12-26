@@ -299,6 +299,7 @@ void drawSettings()
 
 
     drawStorageInfo();
+    drawButton(25, 45, 190, 32, "END RIDE", RED_COLOR);
 
     drawButton(25, 215, 190, 40, "SENSOR LOG", CYAN_COLOR);
 
