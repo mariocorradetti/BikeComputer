@@ -177,7 +177,8 @@ int gpsSatelliteSnr(int prn) { return BikeGps::gsvFresh() && prn>=1 && prn<=32 ?
 
 // Copies of the most recently received original NMEA sentences.
 void gpsRawSentence(uint8_t kind, char* out, size_t size) {
-    strlcpy(out, kind==2 ? BikeGps::rawGsa : kind==1 ? BikeGps::rawGsv : BikeGps::rawGga, size);
+    if(kind==2) BikeGps::nextGsa(out,size);
+    else strlcpy(out, kind==1 ? BikeGps::rawGsv : BikeGps::rawGga, size);
 }
 
 int gpsPowerMode() { return BikeGps::powerMode; }
