@@ -79,7 +79,9 @@ final class LiveMap {
             double lon=sample==null?Double.NaN:sample.optDouble("longitude",Double.NaN);
             if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180) { segment=null; continue; }
             if(segment==null) { segment=new org.json.JSONArray(); parts.put(segment); }
-            org.json.JSONArray point=new org.json.JSONArray(); point.put(lat); point.put(lon); segment.put(point);
+            org.json.JSONArray point=new org.json.JSONArray();
+            try { point.put(lat); point.put(lon); } catch(org.json.JSONException e) { segment=null; continue; }
+            segment.put(point);
         }
         pendingTrack=parts.toString();
         label.setText(parts.length()==0?"Nessuna traccia GPS salvata":"Percorso registrato");
