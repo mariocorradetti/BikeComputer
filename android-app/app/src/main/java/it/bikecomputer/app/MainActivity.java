@@ -33,6 +33,14 @@ public class MainActivity extends Activity {
     private TextView gpsDiagView;
     private String gpsDiagText="Diagnostica GPS non disponibile";
     private long gpsDiagTime;
+    private int lastGpsFix = -1;
+    private String gpsEvents = "";
+    private void gpsEvent(String event) {
+        String stamp=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date());
+        gpsEvents=stamp+" · "+event+"\n"+gpsEvents;
+        if(gpsEvents.length()>6000) gpsEvents=gpsEvents.substring(0,6000);
+        getSharedPreferences("gps_debug",0).edit().putString("events",gpsEvents).apply();
+    }
     private LiveMap liveMap;
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
     private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
@@ -74,6 +82,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        gpsEvents=getSharedPreferences("gps_debug",0).getString("events","");
         sessions = new SessionStore(this);
         rideSync = new RideSync(sessions, new RideSync.Listener() {
             public void status(String message) { archiveMessage=message; status.setText(message); if(syncStatus!=null) syncStatus.setText(message); }
@@ -254,6 +263,12 @@ public class MainActivity extends Activity {
                 content.addView(dashboard.label("Diagnostica GPS",20,Dashboard.TEXT));
                 gpsDiagView=dashboard.label(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText,16,Dashboard.TEXT);
                 content.addView(gpsDiagView);
+                content.addView(dashboard.label("Eventi GPS · telefono",20,Dashboard.TEXT));
+                TextView events=dashboard.label(gpsEvents.isEmpty()?"Nessun evento":gpsEvents,14,Dashboard.MUTED);
+                events.setTextIsSelectable(true); content.addView(events);
+                Button clearGps=dashboard.button("Cancella eventi GPS",false);
+                clearGps.setOnClickListener(v->{ gpsEvents=""; getSharedPreferences("gps_debug",0).edit().remove("events").apply(); events.setText("Nessun evento"); });
+                content.addView(clearGps);
                 content.addView(dashboard.label("RAW GPS · NMEA originali",20,Dashboard.TEXT));
                 rawGpsView=dashboard.label("GGA: "+rawGga+"\nGSV: "+rawGsv,14,Dashboard.TEXT);
                 rawGpsView.setTextIsSelectable(true);
@@ -484,12 +499,15 @@ public class MainActivity extends Activity {
                 ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 long uptime=Integer.toUnsignedLong(b.getInt()), first=Integer.toUnsignedLong(b.getInt());
                 float hdop=b.getFloat(); int quality=b.getInt(), flags=b.getInt();
+                int mode=(flags>>>8)&255, losses=(flags>>>16)&65535;
                 String message=String.format(Locale.ITALY,
                     "Avvio: %.1f s\nPrimo fix: %s\nStato: %s\nQualità fix: %s\nHDOP: %s",
                     uptime/1000.0, first==0xffffffffL?"in attesa":String.format(Locale.ITALY,"%.1f s",first/1000.0),
                     (flags&2)!=0?"Fix valido":(flags&1)!=0?"Ricerca satelliti":"Nessun GGA recente",
-                    quality<0?"—":String.valueOf(quality), Float.isFinite(hdop)?String.format(Locale.ITALY,"%.2f",hdop):"—");
-                runOnUiThread(() -> { if(g==gatt) { gpsDiagText=message; gpsDiagTime=android.os.SystemClock.elapsedRealtime(); refreshGpsDiagnostics(); } });
+                    quality<0?"—":String.valueOf(quality), Float.isFinite(hdop)?String.format(Locale.ITALY,"%.2f",hdop):"—")
+                    +"\nModalità GPS: "+(mode==255?"non disponibile":mode==0?"Maximum Performance":mode==1?"Power Save":"Codice "+mode)
+                    +"\nPerdite fix dall’avvio: "+losses;
+                runOnUiThread(() -> { if(g==gatt) { int fix=(flags&2)!=0?1:0; if(lastGpsFix!=fix) { gpsEvent(fix==1?"Fix acquisito":"Nessun fix / fix perso"); lastGpsFix=fix; } gpsDiagText=message; gpsDiagTime=android.os.SystemClock.elapsedRealtime(); refreshGpsDiagnostics(); } });
                 return;
             }
             if (GPS.equals(c.getUuid())) {
@@ -620,7 +638,7 @@ public class MainActivity extends Activity {
 
     private void pauseOnDisconnect() {
         archiveReady=false;
-        gpsDiagText="Diagnostica GPS non disponibile"; gpsSignalText="Segnale GPS: —"; gpsDetailText="Dettaglio satelliti: —"; gpsDiagTime=0;
+        gpsDiagText="Diagnostica GPS non disponibile"; gpsSignalText="Segnale GPS: —"; gpsDetailText="Dettaglio satelliti: —"; gpsDiagTime=0; lastGpsFix=-1;
         if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText);
         liveMap.disconnected();
         if(rideSync!=null) rideSync.cancel();
