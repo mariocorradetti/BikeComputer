@@ -182,3 +182,9 @@ void gpsRawSentence(bool gsv, char* out, size_t size) {
 
 int gpsPowerMode() { return BikeGps::powerMode; }
 uint32_t gpsFixLossCount() { return BikeGps::fixLossCount; }
+
+// BLE diagnostic counters, defined in the GPS owner's translation unit.
+uint32_t gpsChecksumOk() { return BikeGps::checksumOK; }
+uint32_t gpsChecksumBad() { return BikeGps::checksumBad; }
+uint32_t gpsChecksumMissing() { return BikeGps::checksumMissing; }
+uint32_t gpsRxBytes() { return BikeGps::bytes; }
