@@ -170,6 +170,7 @@ void drawData()
     if (isfinite(weatherSeaPressure)) tft.printf("SLP~%.1f ", weatherSeaPressure);
     else tft.print("SLP -- ");
     if (isfinite(weatherDewPoint)) tft.printf("DP %.1fC", weatherDewPoint);
+    if (weatherTrendMinutes>0) tft.printf(" %dm", weatherTrendMinutes);
     if (weatherStatus==2) tft.print(" FALL");
     else if (weatherStatus==3) tft.print(" RISE");
     else if (weatherStatus==1) tft.print(" STBL");
