@@ -40,7 +40,8 @@
 enum Screen {
     DASHBOARD,
     MAP_SCREEN,
-    SETTINGS_SCREEN
+    SETTINGS_SCREEN,
+    LOG_SCREEN
 };
 
 extern Adafruit_ILI9341 tft;
@@ -63,3 +64,5 @@ void drawData();
 void resetRide();
 void handleTouch(int x, int y);
 void updateSimulation();
+
+void drawSensorLog();
