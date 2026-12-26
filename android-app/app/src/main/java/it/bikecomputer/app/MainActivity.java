@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private boolean storageErrorShown;
     private int scanGeneration;
     // Limita il lavoro grafico; le notifiche e i campioni restano indipendenti.
-    private long lastDashboardUi, lastEnvUi, lastMapUi, lastDiagUi;
+    private long lastDashboardUi, lastEnvUi, lastMapUi, lastDiagUi, lastRawUi;
     private static final long UI_INTERVAL_MS = 500;
     private boolean uiDue(long last) {
         return android.os.SystemClock.elapsedRealtime() - last >= UI_INTERVAL_MS;
@@ -422,7 +422,7 @@ public class MainActivity extends Activity {
         if((data[2]&128)!=0) {
             String line=rawBuffer.toString(); rawSeq=-1;
             if(kind==0) rawGga=line; else rawGsv=line;
-            if(page==3 && rawGpsView!=null) rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv);
+            if(page==3 && rawGpsView!=null && uiDue(lastRawUi)) { lastRawUi=android.os.SystemClock.elapsedRealtime(); rawGpsView.setText("GGA: "+rawGga+"\nGSV: "+rawGsv); }
         }
     }
 
@@ -494,7 +494,7 @@ public class MainActivity extends Activity {
                     "GPS visibili: %s\nSegnali > 0: %s\nC/N₀ massimo: %s\nMessaggi GGA: %d\nMessaggi GSV: %d",
                     visible<0?"—":String.valueOf(visible),tracked<0?"—":String.valueOf(tracked),
                     max<0?"—":max+" dB-Hz",gga,gsv);
-                runOnUiThread(() -> { if(g==gatt) { gpsSignalText=signal; if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText); } });
+                runOnUiThread(() -> { if(g==gatt) { gpsSignalText=signal; refreshGpsDiagnostics(); } });
                 return;
             }
             if (GPS_DIAG.equals(c.getUuid())) {
