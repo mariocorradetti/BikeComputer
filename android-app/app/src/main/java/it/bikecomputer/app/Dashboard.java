@@ -13,11 +13,12 @@ import java.util.Locale;
 /** Componenti grafici della dashboard. Nessuna dipendenza da librerie esterne. */
 final class Dashboard {
     private final Activity a;
-    static final int BG=0xff0b1220, CARD=0xff172337, TEXT=0xfff1f5f9, MUTED=0xff9aabc1, ACCENT=0xff43e0c2;
+    static final int BG=0xff0b1220, CARD=0xff172337, TEXT=0xfff1f5f9, MUTED=0xff9aabc1, ACCENT=0xfffb923c;
     final LinearLayout root;
     final TextView status, speed, distance, time, altitude, grade, temp, pressure, humidity, ascent;
     final Button connect, history;
     final TextView weatherInfo;
+    final SpeedDial dial;
     Dashboard(Activity a) {
         this.a=a;
         root=new LinearLayout(a); root.setOrientation(1); root.setBackgroundColor(BG);
@@ -27,9 +28,15 @@ final class Dashboard {
         status=label("Disconnesso",14,MUTED); root.addView(status);
         connect=button("Connetti",true); root.addView(connect);
         LinearLayout hero=panel(); root.addView(hero,params(-1,-2,16));
-        hero.addView(label("VELOCITÀ",13,MUTED));
-        speed=label("—",64,ACCENT); speed.setTypeface(Typeface.DEFAULT,1); hero.addView(speed);
-        hero.addView(label("km/h",16,MUTED));
+        FrameLayout gauge=new FrameLayout(a);
+        hero.addView(gauge,new LinearLayout.LayoutParams(-1,dp(232)));
+        dial=new SpeedDial(a); gauge.addView(dial,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout readout=new LinearLayout(a); readout.setOrientation(1); readout.setGravity(Gravity.CENTER);
+        gauge.addView(readout,new FrameLayout.LayoutParams(-1,-1));
+        readout.addView(label("VELOCITÀ",13,MUTED));
+        speed=label("—",48,ACCENT); speed.setTypeface(Typeface.DEFAULT,1); speed.setGravity(Gravity.CENTER); readout.addView(speed);
+        readout.addView(label("km/h",16,MUTED));
+        speed.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         LinearLayout row=row(); root.addView(row,params(-1,-2,12));
         distance=metric(row,"DISTANZA","km"); time=metric(row,"TEMPO","");
         row=row(); root.addView(row,params(-1,-2,10));
@@ -70,7 +77,7 @@ final class Dashboard {
     Button button(String text,boolean primary){Button b=new Button(a);b.setText(text);b.setAllCaps(false);b.setTextColor(primary?BG:TEXT);b.setBackgroundTintList(ColorStateList.valueOf(primary?ACCENT:CARD));return b;}
     String fmt(String f,float v){return Float.isFinite(v)?String.format(Locale.ITALY,f,v):"—";}
     void ride(float s,float d,long sec,float alt,float g){
-        speed.setText(fmt("%.1f",s));distance.setText(fmt("%.2f",d));
+        dial.setSpeed(s);speed.setText(fmt("%.1f",s));distance.setText(fmt("%.2f",d));
         time.setText(String.format(Locale.ITALY,"%02d:%02d:%02d",sec/3600,sec/60%60,sec%60));
         altitude.setText(fmt("%.1f",alt));grade.setText(fmt("%.1f",g));
     }
@@ -79,5 +86,5 @@ final class Dashboard {
         String state=status==2?"Pressione in calo":status==3?"Pressione in aumento":status==1?"Pressione stabile":"Trend non disponibile";
         weatherInfo.setText("Meteo locale (stima)\nPressione al mare: "+fmt("%.1f",sea)+" hPa\nPunto di rugiada: "+fmt("%.1f",dew)+" °C\nVariazione 3h: "+fmt("%.1f",trend)+" hPa\n"+state);
     }
-    void clear(){weatherInfo.setText("Meteo locale: —");speed.setText("—");distance.setText("—");time.setText("—");altitude.setText("—");grade.setText("—");environment(Float.NaN,Float.NaN,Float.NaN,Float.NaN);}
+    void clear(){dial.setSpeed(0);weatherInfo.setText("Meteo locale: —");speed.setText("—");distance.setText("—");time.setText("—");altitude.setText("—");grade.setText("—");environment(Float.NaN,Float.NaN,Float.NaN,Float.NaN);}
 }
