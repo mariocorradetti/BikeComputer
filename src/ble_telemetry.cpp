@@ -31,6 +31,8 @@ extern uint32_t gpsGgaCount(), gpsGsvCount(), gpsOverflowCount();
 extern float gpsHdop();
 extern int gpsFixQuality();
 extern uint32_t gpsFirstFixMs();
+extern int gpsPowerMode();
+extern uint32_t gpsFixLossCount();
 extern bool gpsHasFix();
 extern bool gpsFresh();
 extern int gpsSatellites();
@@ -228,7 +230,9 @@ void updateBleTelemetry() {
             uint32_t flags;
         } d = {(uint32_t)now, gpsFirstFixMs(), gpsFresh() ? gpsHdop() : NAN,
                gpsFresh() ? gpsFixQuality() : -1,
-               (gpsFresh() ? 1UL : 0UL) | (gpsHasFix() ? 2UL : 0UL)};
+               (gpsFresh() ? 1UL : 0UL) | (gpsHasFix() ? 2UL : 0UL) |
+               ((uint32_t)(gpsPowerMode()<0 ? 255 : gpsPowerMode()) << 8) |
+               ((gpsFixLossCount()>65535 ? 65535UL : gpsFixLossCount()) << 16)};
         static_assert(sizeof(Diagnostic)==20, "GPS diagnostic packet");
         gpsDiagnostic.setValue((const uint8_t*)&d,sizeof(d));
         gpsDiagnostic.notify();
