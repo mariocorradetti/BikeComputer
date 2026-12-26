@@ -61,6 +61,19 @@ public class MainActivity extends Activity {
     private Button record, pause, finish, history;
     private boolean storageErrorShown;
     private int scanGeneration;
+    private boolean reconnectEnabled;
+    private int reconnectGeneration, reconnectAttempts;
+    private boolean destroyed;
+    private void scheduleReconnect() {
+        if (!reconnectEnabled || destroyed) return;
+        int generation=++reconnectGeneration;
+        int delay=Math.min(30000, 2000 * (1 << Math.min(reconnectAttempts++,4)));
+        status.setText("Connessione persa · nuovo tentativo tra "+(delay/1000)+" s");
+        connect.setText("Annulla");
+        connect.postDelayed(() -> {
+            if (!destroyed && reconnectEnabled && generation==reconnectGeneration && gatt==null && !scanning) startScan();
+        },delay);
+    }
     // Limita il lavoro grafico; le notifiche e i campioni restano indipendenti.
     private long lastDashboardUi, lastEnvUi, lastMapUi, lastDiagUi, lastRawUi;
     private static final long UI_INTERVAL_MS = 500;
@@ -99,8 +112,8 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Dashboard.BG);
         getWindow().setNavigationBarColor(Dashboard.BG);
         connect.setOnClickListener(v -> {
-            if (gatt != null || scanning) stopConnection();
-            else requestConnection();
+            if (gatt != null || scanning || reconnectEnabled) stopConnection();
+            else { reconnectEnabled=true; reconnectAttempts=0; requestConnection(); }
         });
         // I comandi di registrazione restano sul ciclocomputer.
         record = new Button(this); pause = new Button(this); finish = new Button(this);
@@ -317,7 +330,7 @@ public class MainActivity extends Activity {
         if (code == 1) {
             boolean ok = results.length > 0;
             for (int result : results) ok &= result == PackageManager.PERMISSION_GRANTED;
-            if (ok) startScan(); else status.setText("Permessi Bluetooth necessari");
+            if (ok) startScan(); else { reconnectEnabled=false; status.setText("Permessi Bluetooth necessari"); }
         }
     }
 
@@ -334,7 +347,7 @@ public class MainActivity extends Activity {
         status.setText("Ricerca BikeComputer...");
         scanner.startScan(Collections.singletonList(filter), new ScanSettings.Builder().build(), scanCallback);
         connect.postDelayed(() -> {
-            if (scanning && generation == scanGeneration) { stopConnection(); status.setText("Dispositivo non trovato"); }
+            if (scanning && generation == scanGeneration) { if(scanner!=null) scanner.stopScan(scanCallback); scanning=false; scheduleReconnect(); }
         }, 15000);
     }
 
@@ -349,7 +362,7 @@ public class MainActivity extends Activity {
             });
         }
         @Override public void onScanFailed(int error) {
-            runOnUiThread(() -> { scanning = false; connect.setText("Connetti"); status.setText("Errore scansione " + error); });
+            runOnUiThread(() -> { scanning = false; status.setText("Errore scansione " + error); scheduleReconnect(); });
         }
     };
 
@@ -436,9 +449,9 @@ public class MainActivity extends Activity {
 
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
-            if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) g.discoverServices();
+            if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) { if (g==gatt) g.discoverServices(); }
             else if (state == BluetoothProfile.STATE_DISCONNECTED || result != BluetoothGatt.GATT_SUCCESS) {
-                runOnUiThread(() -> { if (g == gatt) { pauseOnDisconnect(); g.close(); gatt = null; connect.setText("Connetti"); status.setText("Disconnesso"); } });
+                runOnUiThread(() -> { if (g == gatt) { pauseOnDisconnect(); g.close(); gatt = null; connect.setText("Connetti"); status.setText("Disconnesso"); scheduleReconnect(); } });
             }
         }
         @Override public void onServicesDiscovered(BluetoothGatt g, int result) {
@@ -454,7 +467,7 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { if(g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeGpsSignal(g); else if (result == 0 && GPS_SIGNAL.equals(d.getCharacteristic().getUuid())) subscribeGpsDetail(g); else if (result == 0 && GPS_DETAIL.equals(d.getCharacteristic().getUuid())) subscribeGpsRaw(g); else if (result == 0 && GPS_RAW.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+            runOnUiThread(() -> { if (g == gatt) { if(result==0) reconnectAttempts=0; status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { if(g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeGpsSignal(g); else if (result == 0 && GPS_SIGNAL.equals(d.getCharacteristic().getUuid())) subscribeGpsDetail(g); else if (result == 0 && GPS_DETAIL.equals(d.getCharacteristic().getUuid())) subscribeGpsRaw(g); else if (result == 0 && GPS_RAW.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
@@ -654,6 +667,7 @@ public class MainActivity extends Activity {
     }
 
     private void stopConnection() {
+        reconnectEnabled=false; reconnectGeneration++; scanGeneration++;
         pauseOnDisconnect();
         if (scanning && scanner != null) scanner.stopScan(scanCallback);
         scanning = false;
@@ -662,5 +676,5 @@ public class MainActivity extends Activity {
         status.setText("Disconnesso");
     }
 
-    @Override protected void onDestroy() { stopConnection(); super.onDestroy(); }
+    @Override protected void onDestroy() { destroyed=true; stopConnection(); super.onDestroy(); }
 }
