@@ -280,7 +280,7 @@ public class MainActivity extends Activity {
                 content.addView(dashboard.label("Diagnostica GPS",20,Dashboard.TEXT));
                 gpsDiagView=dashboard.label(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText,16,Dashboard.TEXT);
                 content.addView(gpsDiagView);
-                constellationView=dashboard.label(constellationLabel(rawGsa),18,Dashboard.MUTED);
+                constellationView=dashboard.label(constellationSummary(),18,Dashboard.MUTED);
                 content.addView(constellationView);
                 content.addView(dashboard.label("Eventi GPS · telefono",20,Dashboard.TEXT));
                 TextView events=dashboard.label(gpsEvents.isEmpty()?"Nessun evento":gpsEvents,14,Dashboard.MUTED);
@@ -439,6 +439,35 @@ public class MainActivity extends Activity {
     }
 
     // GSA identifies the constellation used for a solution, not merely visible satellites.
+    // GSA reports used satellites, not all satellites in view. Expire stale reports.
+    private final java.util.LinkedHashMap<String,String> gsaBySystem = new java.util.LinkedHashMap<>();
+    private final java.util.HashMap<String,Long> gsaTime = new java.util.HashMap<>();
+    private void rememberGsa(String line) {
+        String label=constellationLabel(line);
+        if(!label.startsWith("Ultima costellazione GSA: ")) return;
+        String name=label.substring("Ultima costellazione GSA: ".length());
+        if("Non identificata".equals(name)) return;
+        gsaBySystem.put(name,line);
+        gsaTime.put(name,android.os.SystemClock.elapsedRealtime());
+    }
+    private String constellationSummary() {
+        StringBuilder out=new StringBuilder("Costellazioni · GSA (satelliti usati)");
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean any=false;
+        for(String name : new String[]{"GPS","BeiDou","Galileo","GLONASS","QZSS","NavIC"}) {
+            Long t=gsaTime.get(name);
+            if(t==null || now-t>7000) continue;
+            String line=gsaBySystem.get(name);
+            String[] f=line.split(",",-1);
+            int used=0;
+            for(int i=3;i<=14 && i<f.length;i++) if(!f[i].trim().isEmpty()) used++;
+            out.append("\\n").append(name).append(": ").append(used);
+            any=true;
+        }
+        if(!any) out.append("\\nNessun GSA recente");
+        return out.toString();
+    }
+
     private static String constellationLabel(String line) {
         if(line==null || !line.startsWith("$") || !line.contains("GSA,")) return "Costellazione: —";
         String[] f=line.split(",",-1);
@@ -463,9 +492,10 @@ public class MainActivity extends Activity {
         if((data[2]&128)!=0) {
             String line=rawBuffer.toString(); rawSeq=-1;
             if(kind==0) rawGga=line; else if(kind==1) rawGsv=line; else rawGsa=line;
+            if(kind==2) rememberGsa(line);
             if(kind==2 && page==3 && constellationView!=null) {
                 String label=constellationLabel(rawGsa);
-                constellationView.setText(label);
+                constellationView.setText(constellationSummary());
                 constellationView.setTextColor(label.endsWith(": GPS") ? 0xff4ade80 :
                     label.startsWith("Ultima costellazione GSA:") && !label.endsWith("Non identificata") ? 0xffffc857 : Dashboard.MUTED);
             }
