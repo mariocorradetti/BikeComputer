@@ -2,6 +2,7 @@
 #include "bike_computer.h"
 #include "environment_sensor.h"
 #include "weather.h"
+#include "gps_diagnostic.h"
 #include <LittleFS.h>
 #include <SD_MMC.h>
 #include <FS.h>
@@ -128,7 +129,7 @@ static bool openSession() {
         logFile = activeFS->open(path, FILE_WRITE);
         if (!logFile) return false;
         sessionPath = path;
-        if (!logFile.println("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct,sea_pressure_hpa,dew_point_c,pressure_trend_3h_hpa")) {
+        if (!logFile.println("elapsed_ms,speed_kmh,distance_km,altitude_m,grade_pct,temperature_c,pressure_hpa,humidity_pct,sea_pressure_hpa,dew_point_c,pressure_trend_3h_hpa,latitude_deg,longitude_deg,gps_valid")) {
             logFile.close();
             return false;
         }
@@ -192,6 +193,14 @@ void updateStorage() {
     if (isfinite(weatherDewPoint)) written += logFile.printf("%.2f", weatherDewPoint);
     written += logFile.print(",");
     if (isfinite(weatherTrend3h)) written += logFile.printf("%.2f", weatherTrend3h);
+    // Store coordinates only when a fresh fix is available.
+    if (BikeGps::fresh() && BikeGps::hasFix() &&
+        isfinite(BikeGps::lat) && isfinite(BikeGps::lon) &&
+        fabs(BikeGps::lat) <= 90 && fabs(BikeGps::lon) <= 180) {
+        written += logFile.printf(",%.7f,%.7f,1", BikeGps::lat, BikeGps::lon);
+    } else {
+        written += logFile.print(",,,0");
+    }
     written += logFile.println();
     if (!written || logFile.getWriteError()) {
         Serial.println("[RIDE] Write error; recording stopped");
