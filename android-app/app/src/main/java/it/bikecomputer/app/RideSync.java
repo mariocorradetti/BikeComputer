@@ -49,7 +49,7 @@ public final class RideSync {
     private void done() {
         int n=count; cancel(); listener.status("Sincronizzazione completata: "+n+" uscite"); listener.finished();
     }
-    private void list() { send(1,0,false); }
+    private void list() { send(1,count,false); }
     private void send(int op, long value, boolean file) {
         if (!busy) return;
         this.op=op; writeDone=false; responseDone=false; response=null;
@@ -104,7 +104,7 @@ public final class RideSync {
                 if (check.getValue()!=crc) throw new Exception("CRC errato: file conservato sul dispositivo");
                 String key=String.format(java.util.Locale.US,"ride_%04d%s:%d:%08x",id,recovered!=0?"_recovered":"",size,crc);
                 store.importRide(key,new String(all,StandardCharsets.UTF_8));
-                bytes=null; send(3,size,true);
+                bytes=null; count++; list();
             } else if (op==3) {
                 if (status!=0) throw new Exception("Salvata sul telefono, cancellazione non confermata");
                 count++; list(); // after deletion the next file is again index zero
