@@ -226,6 +226,12 @@ public class MainActivity extends Activity {
                         }).show();
                 });
                 content.addView(clear);
+                Button backup=dashboard.button("Esporta backup storico",false);
+                backup.setOnClickListener(v -> chooseBackup(true));
+                content.addView(backup);
+                Button restore=dashboard.button("Ripristina backup storico",false);
+                restore.setOnClickListener(v -> chooseBackup(false));
+                content.addView(restore);
                 content.addView(dashboard.label("Connetti il dispositivo dalla dashboard. Le uscite vengono rimosse dal dispositivo solo dopo verifica e salvataggio.",13,Dashboard.MUTED));
                 Button open=dashboard.button("Apri storico uscite",true);
                 open.setOnClickListener(v -> showHistory()); content.addView(open);
@@ -763,4 +769,49 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() { destroyed=true; stopConnection(); super.onDestroy(); }
+    private static final int EXPORT_BACKUP=701, IMPORT_BACKUP=702;
+    private void chooseBackup(boolean export) {
+        try {
+            android.content.Intent intent=new android.content.Intent(export
+                ? android.content.Intent.ACTION_CREATE_DOCUMENT : android.content.Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            intent.setType(export ? "application/json" : "*/*");
+            if (export) intent.putExtra(android.content.Intent.EXTRA_TITLE,"BikeComputer-storico.json");
+            startActivityForResult(intent,export ? EXPORT_BACKUP : IMPORT_BACKUP);
+        } catch (Exception e) { storageError(e); }
+    }
+    @Override protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request,result,data);
+        if ((request!=EXPORT_BACKUP && request!=IMPORT_BACKUP) ||
+            result!=RESULT_OK || data==null || data.getData()==null) return;
+        try {
+            if (request==EXPORT_BACKUP) {
+                try (java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())) {
+                    if (out==null) throw new java.io.IOException("File non disponibile");
+                    out.write(sessions.exportBackup().toString().getBytes("UTF-8"));
+                }
+                android.widget.Toast.makeText(this,"Backup esportato",android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in=getContentResolver().openInputStream(data.getData())) {
+                    if (in==null) throw new java.io.IOException("File non disponibile");
+                    byte[] buf=new byte[8192]; int n;
+                    while ((n=in.read(buf))!=-1) {
+                        if (bytes.size()+n>64*1024*1024) throw new java.io.IOException("Backup troppo grande");
+                        bytes.write(buf,0,n);
+                    }
+                }
+                org.json.JSONObject root=new org.json.JSONObject(bytes.toString("UTF-8"));
+                new android.app.AlertDialog.Builder(this).setTitle("Ripristina backup")
+                    .setMessage("Aggiungere le uscite mancanti? Quelle già presenti non saranno sovrascritte.")
+                    .setNegativeButton("Annulla",null).setPositiveButton("Ripristina",(d,w)->{
+                        try {
+                            int n=sessions.restoreBackup(root);
+                            android.widget.Toast.makeText(this,"Uscite ripristinate: "+n,android.widget.Toast.LENGTH_LONG).show();
+                        } catch (Exception e) { storageError(e); }
+                    }).show();
+            }
+        } catch (Exception e) { storageError(e); }
+    }
+
 }
