@@ -2,69 +2,46 @@
 #include "power_manager.h"
 #include "environment_sensor.h"
 
-// Simulazione dei dati e azzeramento della pedalata.
+// Kept under the original function name for compatibility with the main loop.
+// Speed is GNSS RMC speed over ground, not a simulated value.
+extern float gpsSpeedKmh();
+
 void resetRide()
 {
     rideRunning = false;
     rideReset = true;
-
     rideTimeMs = 0;
-    distanceKm = 0.0;
-    speedKmh = 0.0;
-    slope = 0.0;
-
+    distanceKm = 0.0f;
+    speedKmh = 0.0f;
+    slope = 0.0f;
     resetBarometerRide();
-    if (!environmentValid) baroAltitude = 185.0;
-    gpsAltitude = 185.0;
-
+    gpsAltitude = 185.0f;
     lastUpdate = millis();
 }
 
-// La velocita e la distanza sono ancora simulate; il barometro prevale
-// sui valori ambientali simulati quando il sensore e disponibile.
 void updateSimulation()
 {
     unsigned long now = millis();
-
-    if (now - lastUpdate < 1000)
-        return;
-
+    if (now - lastUpdate < 1000) return;
     unsigned long elapsed = now - lastUpdate;
-
     lastUpdate = now;
 
-    if (rideRunning)
-    {
+    if (rideRunning) {
         rideTimeMs += elapsed;
-
-        float seconds = rideTimeMs / 1000.0;
-
-        // Simulated speed: approximately 18-30 km/h
-        speedKmh = 24.0 + 6.0 * sin(seconds / 10.0);
-
-        // Distance in km
-        distanceKm += speedKmh * elapsed / 3600000.0;
-
-        // Simulated slope
-        if (!environmentValid) slope = 3.5 * sin(seconds / 20.0);
-
-        // Simulated altitude
-        float distanceMeters =
-            speedKmh * elapsed / 3600.0;
-
-        if (!environmentValid) baroAltitude += distanceMeters * slope / 100.0;
-
-        gpsAltitude = baroAltitude;
-
-        // Simulated temperature
-        if (!environmentValid) temperature = 22.5 + 0.5 * sin(seconds / 60.0);
-
-        // Simulated atmospheric pressure
-        if (!environmentValid) pressure = 1013.2 - (baroAltitude - 185.0) * 0.12;
+        float measured = gpsSpeedKmh();
+        // Reject stale/invalid fixes and suppress low-speed stationary noise.
+        // Never bridge a fix loss with a position jump.
+        speedKmh = isfinite(measured) && measured >= 1.5f ? measured : 0.0f;
+        // A long main-loop stall must not create fictitious distance.
+        if (elapsed <= 2500)
+            distanceKm += speedKmh * elapsed / 3600000.0f;
+    } else {
+        speedKmh = 0.0f;
     }
+    // Preserve the barometric altitude and grade computed by the sensor module.
+    if (environmentValid) gpsAltitude = baroAltitude;
 
-    if (isDisplayOn() && currentScreen == DASHBOARD)
-    {
+    if (isDisplayOn() && currentScreen == DASHBOARD) {
         drawSpeed();
         drawData();
     }
