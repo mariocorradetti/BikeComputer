@@ -114,6 +114,10 @@ void loop()
     handleStorageSerial();
     BikeGps::update();
     if (currentScreen == MAP_SCREEN) updateGpsMap();
+    if (currentScreen == LOG_SCREEN) {
+        static unsigned long lastLog = 0;
+        if (millis() - lastLog >= 1000) { lastLog = millis(); drawSensorLog(); }
+    }
 
     // Diagnostica USB periodica: non dipende dai messaggi di avvio.
     static unsigned long lastDiagnostic = 0;
