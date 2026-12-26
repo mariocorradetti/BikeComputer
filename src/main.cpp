@@ -179,3 +179,6 @@ int gpsSatelliteSnr(int prn) { return BikeGps::gsvFresh() && prn>=1 && prn<=32 ?
 void gpsRawSentence(bool gsv, char* out, size_t size) {
     strlcpy(out, gsv ? BikeGps::rawGsv : BikeGps::rawGga, size);
 }
+
+int gpsPowerMode() { return BikeGps::powerMode; }
+uint32_t gpsFixLossCount() { return BikeGps::fixLossCount; }
