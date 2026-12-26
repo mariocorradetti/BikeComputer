@@ -6,6 +6,10 @@
 #include <Adafruit_BMP280.h>
 #include <Adafruit_BME280.h>
 
+// GPS accessors are defined in main.cpp (global namespace).
+extern bool gpsHasFix();
+extern float gpsAltitudeValue(), gpsHdop();
+
 bool environmentValid = false;
 float humidity = NAN, ascentMeters = 0, seaLevelPressure = 1013.25f;
 namespace {
@@ -32,8 +36,6 @@ void updateBarometer(float p) {
     if (!isfinite(altitudeFiltered)) altitudeFiltered = altitude;
     else altitudeFiltered += 0.25f * (altitude - altitudeFiltered);
     // GPS absolute reference, barometer for short-term changes.
-    extern bool gpsHasFix();
-    extern float gpsAltitudeValue(), gpsHdop();
     float gpsH = gpsAltitudeValue(), hdop = gpsHdop();
     unsigned long now = millis();
     if (gpsHasFix() && isfinite(gpsH) && gpsH > -500 && gpsH < 9000 &&
