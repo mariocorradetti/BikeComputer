@@ -222,4 +222,39 @@ public final class SessionStore {
         result.sort((a,b) -> Long.compare(b.optLong("start"), a.optLong("start")));
         return result;
     }
+    // Backup of completed rides only. Restore merges by ID, never overwrites.
+    public JSONObject exportBackup() throws Exception {
+        JSONObject root = new JSONObject();
+        root.put("format", "BikeComputer-backup-v1");
+        JSONArray rides = new JSONArray();
+        for (JSONObject o : list()) if (o.has("end")) rides.put(o);
+        root.put("rides", rides);
+        return root;
+    }
+    public int restoreBackup(JSONObject root) throws Exception {
+        if (!"BikeComputer-backup-v1".equals(root.optString("format")))
+            throw new IOException("Backup non riconosciuto");
+        JSONArray rides = root.getJSONArray("rides");
+        // Validate the entire archive before writing anything.
+        for (int i=0;i<rides.length();i++) {
+            JSONObject o=rides.getJSONObject(i);
+            String id=o.getString("id");
+            if (!id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}") ||
+                !o.has("end") || o.optJSONArray("samples")==null)
+                throw new IOException("Uscita non valida nel backup");
+        }
+        int restored=0;
+        for (int i=0;i<rides.length();i++) {
+            JSONObject o=rides.getJSONObject(i);
+            File target=new File(dir,o.getString("id")+".json");
+            if (target.exists()) continue;
+            AtomicFile file=new AtomicFile(target); FileOutputStream out=null;
+            try {
+                out=file.startWrite(); out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+                file.finishWrite(out); restored++;
+            } catch (Exception e) { if(out!=null) file.failWrite(out); throw e; }
+        }
+        return restored;
+    }
+
 }
