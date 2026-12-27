@@ -530,10 +530,15 @@ public class MainActivity extends Activity {
 
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
-            if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) { if (g==gatt) g.discoverServices(); }
+            if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) { if (g==gatt) { rideSync.setMtu(23); if (!g.requestMtu(247)) g.discoverServices(); } }
             else if (state == BluetoothProfile.STATE_DISCONNECTED || result != BluetoothGatt.GATT_SUCCESS) {
                 runOnUiThread(() -> { if (g == gatt) { pauseOnDisconnect(); g.close(); gatt = null; connect.setText("Connetti"); status.setText("Disconnesso"); scheduleReconnect(); } });
             }
+        }
+        @Override public void onMtuChanged(BluetoothGatt g, int mtu, int result) {
+            if (g != gatt) return;
+            rideSync.setMtu(result == BluetoothGatt.GATT_SUCCESS ? mtu : 23);
+            g.discoverServices();
         }
         @Override public void onServicesDiscovered(BluetoothGatt g, int result) {
             BluetoothGattService service = g.getService(SERVICE);
