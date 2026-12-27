@@ -23,6 +23,9 @@ public final class RideSync {
     private int op, id, recovered, count, offset;
     private long size, crc;
     private boolean busy, writeDone, responseDone;
+    private int payload = 14;
+    // Set only from the actual negotiated ATT MTU; default supports old devices.
+    public void setMtu(int mtu) { payload = Math.max(14, Math.min(238, mtu - 9)); }
     private boolean deleting; private int deleted;
     private byte[] response;
     private ByteArrayOutputStream bytes;
@@ -58,6 +61,7 @@ public final class RideSync {
         if (file) {
             b.putShort((short)id).put((byte)recovered);
             if (op==3) b.putInt((int)crc);
+            if (op==2 && payload>14) b.put((byte)payload);
         }
         byte[] data=new byte[b.position()]; b.flip(); b.get(data);
         command.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
