@@ -52,6 +52,9 @@ public class MainActivity extends Activity {
     private static final UUID CCC = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private BluetoothLeScanner scanner;
     private BluetoothGatt gatt;
+    // Latest GPS fix received over BLE, independent of map visibility.
+    private double trackLat=Double.NaN, trackLon=Double.NaN;
+    private long trackGpsTime=-1;
     private TextView status;
     private Dashboard dashboard;
     private LinearLayout pages, navigation;
@@ -597,7 +600,7 @@ public class MainActivity extends Activity {
             if (GPS.equals(c.getUuid())) {
                 ByteBuffer gps=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 double lat=gps.getDouble(), lon=gps.getDouble(); int flags=gps.getInt();
-                runOnUiThread(() -> { if(g==gatt) { boolean recording=sessions.recording() && !sessions.paused(); if ((page==4 || recording) && uiDue(lastMapUi)) { lastMapUi=android.os.SystemClock.elapsedRealtime(); liveMap.update((flags&1)!=0,lat,lon,(flags&2)!=0 ? (flags>>>8)&255 : -1, recording); } } });
+                runOnUiThread(() -> { if(g==gatt) { boolean valid=(flags&1)!=0 && (flags&2)!=0 && Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180; trackLat=valid?lat:Double.NaN; trackLon=valid?lon:Double.NaN; trackGpsTime=valid?android.os.SystemClock.elapsedRealtime():-1; boolean recording=sessions.recording() && !sessions.paused(); if ((page==4 || recording) && uiDue(lastMapUi)) { lastMapUi=android.os.SystemClock.elapsedRealtime(); liveMap.update((flags&1)!=0,lat,lon,(flags&2)!=0 ? (flags>>>8)&255 : -1, recording); } } });
                 return;
             }
             if (WEATHER.equals(c.getUuid())) {
@@ -644,7 +647,9 @@ public class MainActivity extends Activity {
                     else if (sessions.paused()) sessions.resume();
                     boolean fresh = android.os.SystemClock.elapsedRealtime() - envTime < 3000;
                     sessions.sample(speed, distance, altitude, grade, fresh ? envTemp : Float.NaN,
-                        fresh ? envPressure : Float.NaN, fresh ? envHumidity : Float.NaN, fresh ? envAscent : Float.NaN);
+                        fresh ? envPressure : Float.NaN, fresh ? envHumidity : Float.NaN, fresh ? envAscent : Float.NaN,
+                        trackGpsTime>=0 && android.os.SystemClock.elapsedRealtime()-trackGpsTime<3000 ? trackLat : Double.NaN,
+                        trackGpsTime>=0 && android.os.SystemClock.elapsedRealtime()-trackGpsTime<3000 ? trackLon : Double.NaN);
                 } else if (sessions.recording() && !sessions.paused()) sessions.pause();
                 lastRideTime = rideTime; lastRunning = running; receivedState = true;
                 if (page==1) updateSessionButtons();
