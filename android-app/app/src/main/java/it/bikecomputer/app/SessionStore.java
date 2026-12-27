@@ -62,7 +62,7 @@ public final class SessionStore {
     // Un campione per aggiornamento ricevuto: distanza in km, quota in m,
     // temperatura in C, pressione in hPa, umidita e pendenza in percentuale.
     // I valori ambientali non disponibili sono omessi dal JSON.
-    public void sample(float speed, float odometer, float altitude, float grade, float temp, float pressure, float humidity, float ascent) throws Exception {
+    public void sample(float speed, float odometer, float altitude, float grade, float temp, float pressure, float humidity, float ascent, double latitude, double longitude) throws Exception {
         if (!recording() || paused || !Float.isFinite(speed) || !Float.isFinite(odometer)
             || !Float.isFinite(altitude) || !Float.isFinite(grade)) return;
         if (!Float.isNaN(lastDistance) && odometer >= lastDistance)
@@ -77,6 +77,9 @@ public final class SessionStore {
         if (Float.isFinite(pressure)) s.put("pressureHpa", pressure);
         if (Float.isFinite(humidity)) s.put("humidityPct", humidity);
         if (Float.isFinite(ascent)) s.put("ascentM", ascent);
+        if (Double.isFinite(latitude) && Double.isFinite(longitude) && Math.abs(latitude)<=90 && Math.abs(longitude)<=180) {
+            s.put("latitude",latitude); s.put("longitude",longitude);
+        }
         current.getJSONArray("samples").put(s);
         save();
     }
