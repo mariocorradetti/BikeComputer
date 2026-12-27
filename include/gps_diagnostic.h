@@ -5,11 +5,11 @@
 
 namespace BikeGps {
 // GPS NMEA receive plus explicit, read-only UBX configuration poll.
-static HardwareSerial uart(1);
+extern HardwareSerial uart;
 static constexpr int RX_PIN = 44, TX_PIN = 43;
 static constexpr uint32_t BAUD = 9600;
-static uint32_t bytes=0, lines=0, lastReport=0, lastByte=0;
-static uint32_t checksumOK=0, checksumBad=0, checksumMissing=0;
+extern uint32_t bytes, lines, lastReport, lastByte;
+extern uint32_t checksumOK, checksumBad, checksumMissing;
 inline int hexDigit(char c) {
     if(c>='0' && c<='9') return c-'0';
     if(c>='A' && c<='F') return c-'A'+10;
@@ -24,21 +24,21 @@ inline void checkSentence(const char* s) {
     uint8_t sum=0; for(const char* p=s+1;p<star;++p) sum^=(uint8_t)*p;
     if(sum==((a<<4)|b)) ++checksumOK; else ++checksumBad;
 }
-static char line[160], command[40];
-static size_t used=0, cmdUsed=0;
-static bool collecting=false, recording=false, fsOK=false;
-static File logFile;
-static uint32_t started=0, lastSample=0, lastGga=0;
-static int satellites=-1, fixQuality=-1;
-static uint32_t ggaCount=0, gsvCount=0, overflowCount=0;
-static uint32_t gsvLast=0, gsvCycle=0;
-static int visible=-1, snr[33], pendingSnr[33];
-static bool gsvActive=false;
-static char rawGga[160]={}, rawGsv[160]={}, rawGsa[160]={};
+extern char line[160], command[40];
+extern size_t used, cmdUsed;
+extern bool collecting=false, recording=false, fsOK=false;
+extern File logFile;
+extern uint32_t started, lastSample, lastGga;
+extern int satellites, fixQuality;
+extern uint32_t ggaCount, gsvCount, overflowCount;
+extern uint32_t gsvLast, gsvCycle;
+extern int visible, snr[33], pendingSnr[33];
+extern bool gsvActive=false;
+extern char rawGga[160], rawGsv[160], rawGsa[160];
 // Keep recent GSA sentences per talker/system; BLE must not sample only the last one.
-static char gsaCache[12][160]={};
-static uint32_t gsaSeen[12]={};
-static uint16_t gsaKey[12]={};
+extern char gsaCache[12][160];
+extern uint32_t gsaSeen[12];
+extern uint16_t gsaKey[12];
 inline void rememberGsa(const char* line) {
     uint16_t key=((uint16_t)(uint8_t)line[1]<<8)|(uint8_t)line[2];
     if(line[1]=='G' && line[2]=='N') {
@@ -61,15 +61,15 @@ inline void nextGsa(char* out,size_t size) {
     }
     if(size) out[0]=0;
 }
-static uint32_t firstFixMs=0;
-static bool firstFixSeen=false;
-static int powerMode=-1;
-static uint32_t lastFixTime=0, fixLostAt=0;
-static bool previousFix=false;
-static uint32_t fixLossCount=0;
-static float hdop=NAN, altitude=NAN;
-static double lat=NAN, lon=NAN;
-static const char* const path="/gps_diagnostic.csv";
+extern uint32_t firstFixMs;
+extern bool firstFixSeen=false;
+extern int powerMode;
+extern uint32_t lastFixTime, fixLostAt;
+extern bool previousFix=false;
+extern uint32_t fixLossCount;
+extern float hdop, altitude;
+extern double lat, lon;
+extern const char* const path;
 static constexpr uint32_t maxBytes=128*1024;
 
 inline void begin() {
@@ -153,8 +153,8 @@ inline void parseGga(const char* src) {
     }
 }
 // RMC speed over ground (knots -> km/h). Accept only checksum-valid, active fixes.
-static float speedOverGroundKmh=NAN;
-static uint32_t lastRmc=0;
+extern float speedOverGroundKmh;
+extern uint32_t lastRmc;
 inline void parseRmc(const char* src) {
     if(strncmp(src,"$GPRMC,",7) && strncmp(src,"$GNRMC,",7)) return;
     lastRmc=millis(); speedOverGroundKmh=NAN;
