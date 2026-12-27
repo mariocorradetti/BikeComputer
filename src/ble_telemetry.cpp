@@ -7,7 +7,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
-// Request: op + index/offset (LE32) + optional filename. Response is <=20 bytes.
+// Archive commands stay <=20 bytes; replies can use negotiated ATT payload.
 // Filename is encoded as numeric ride ID + recovered flag, never a path.
 static BLECharacteristic archiveReply;
 static QueueHandle_t archiveQueue = nullptr;
@@ -137,7 +137,7 @@ static void archiveTick() {
     ArchiveRequest q;
     if (!archiveQueue || !archiveReply || xQueueReceive(archiveQueue,&q,0)!=pdTRUE) return;
     if (q.len<1 || archiveReply.getSubscribedCount()==0) return;
-    uint8_t out[20] = {(uint8_t)(q.bytes[0]|0x80),1};
+    uint8_t out[244] = {(uint8_t)(q.bytes[0]|0x80),1};
     size_t n=2; RideFileInfo info = {};
     if (q.bytes[0]==1 && q.len==5) {
         if (listRideFile(get32(q.bytes+1),info)) {
@@ -152,13 +152,17 @@ static void archiveTick() {
             if (acknowledgeRideFile(info.name,info.size,info.crc32)) out[1]=0;
             else out[1]=2;
         }
-    } else if ((q.bytes[0]==2 && q.len==8) || (q.bytes[0]==3 && q.len==12)) {
+    } else if ((q.bytes[0]==2 && (q.len==8 || q.len==9)) || (q.bytes[0]==3 && q.len==12)) {
         unsigned id=q.bytes[5] | (q.bytes[6]<<8);
         if (id<10000 && q.bytes[7]<=1) {
             char name[48]; snprintf(name,sizeof(name),"ride_%04u%s.csv",id,q.bytes[7]?"_recovered":"");
             uint32_t value=get32(q.bytes+1);
             if (q.bytes[0]==2) {
-                size_t got=readRideFile(name,value,out+6,14);
+                // Optional requested data size; legacy clients receive 14 bytes.
+                // Android sends at most negotiated ATT_MTU - 3 - 6.
+                size_t limit=q.len==9 ? q.bytes[8] : 14;
+                if (limit<1 || limit>238) limit=14;
+                size_t got=readRideFile(name,value,out+6,limit);
                 if (got) { out[1]=0; put32(out+2,value); n=6+got; }
             } else if (acknowledgeRideFile(name,value,get32(q.bytes+8))) out[1]=0;
         }
