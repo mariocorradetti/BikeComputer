@@ -164,7 +164,13 @@ static void archiveTick() {
                 if (limit<1 || limit>238) limit=14;
                 size_t got=readRideFile(name,value,out+6,limit);
                 if (got) { out[1]=0; put32(out+2,value); n=6+got; }
-            } else if (acknowledgeRideFile(name,value,get32(q.bytes+8))) out[1]=0;
+            } else {
+                // Synchronization confirms integrity only. Keep the original on
+                // the card; deletion is reserved for explicit user requests.
+                RideFileInfo verified = {};
+                if (getRideFileInfo(name, verified) && verified.size == value &&
+                    verified.crc32 == get32(q.bytes+8)) out[1]=0;
+            }
         }
     }
     archiveReply.setValue(out,n);
