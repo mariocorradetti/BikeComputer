@@ -245,7 +245,16 @@ public class MainActivity extends Activity {
                     LinearLayout card=dashboard.panel();
                     card.addView(dashboard.label(name,19,Dashboard.TEXT));
                     card.addView(dashboard.label(String.format(Locale.ITALY,"%.2f km  •  %.1f km/h max",o.optDouble("distanceKm"),o.optDouble("maxSpeedKmh")),14,Dashboard.MUTED));
-                    card.setOnClickListener(v -> RideCharts.show(this,o));
+                    // La scheda apre direttamente la mappa dell'uscita.
+                    card.setOnClickListener(v -> showSavedMap(o));
+                    Button map=dashboard.button("Mappa percorso",true);
+                    map.setOnClickListener(v -> showSavedMap(o)); card.addView(map);
+                    Button charts=dashboard.button("Grafici",false);
+                    charts.setOnClickListener(v -> RideCharts.show(this,o)); card.addView(charts);
+                    Button rename=dashboard.button("Rinomina",false);
+                    rename.setOnClickListener(v -> renameActivity(o)); card.addView(rename);
+                    Button remove=dashboard.button("Elimina",false);
+                    remove.setOnClickListener(v -> confirmDelete(o.optString("id"))); card.addView(remove);
                     content.addView(card,dashboard.params(-1,-2,10));
                 }
             } else if (index==2) {
@@ -729,7 +738,7 @@ public class MainActivity extends Activity {
         new android.app.AlertDialog.Builder(this).setTitle("Rinomina attività")
             .setView(name).setNegativeButton("Annulla", null)
             .setPositiveButton("Salva", (d, which) -> {
-                try { sessions.rename(o.optString("id"), name.getText().toString()); showHistory(); }
+                try { sessions.rename(o.optString("id"), name.getText().toString()); showPage(1); }
                 catch (Exception e) { storageError(e); }
             }).show();
     }
@@ -743,7 +752,7 @@ public class MainActivity extends Activity {
             .setPositiveButton("Elimina", (d, which) -> {
                 try {
                     if (id == null) sessions.deleteFinished(); else sessions.delete(id);
-                    showHistory();
+                    showPage(1);
                 } catch (Exception e) { storageError(e); }
             }).show();
     }
