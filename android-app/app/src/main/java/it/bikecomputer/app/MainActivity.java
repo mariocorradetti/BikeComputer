@@ -151,8 +151,33 @@ public class MainActivity extends Activity {
         navigation = new LinearLayout(this);
         navigation.setBackgroundColor(Dashboard.CARD);
         shell.addView(navigation);
-        setContentView(shell);
+        // Splash applicativa: nessuna modifica allo storico o alla connessione BLE.
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(shell, new android.widget.FrameLayout.LayoutParams(-1,-1));
+        setContentView(root);
         showPage(0);
+        showBrandSplash(root);
+    }
+
+    private void showBrandSplash(android.widget.FrameLayout root) {
+        android.widget.LinearLayout splash = new android.widget.LinearLayout(this);
+        splash.setOrientation(android.widget.LinearLayout.VERTICAL);
+        splash.setGravity(android.view.Gravity.CENTER);
+        splash.setBackgroundColor(0xff101010);
+        splash.setClickable(true);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.bike_logo);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        splash.addView(logo, new android.widget.LinearLayout.LayoutParams(dashboard.dp(180),dashboard.dp(180)));
+        TextView brand = dashboard.label("BIKE COMPUTER",28,0xffffffff);
+        brand.setGravity(android.view.Gravity.CENTER);
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        splash.addView(brand);
+        TextView motto = dashboard.label("Vai forte!",18,0xffe52330);
+        motto.setGravity(android.view.Gravity.CENTER);
+        splash.addView(motto);
+        root.addView(splash,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        splash.postDelayed(() -> root.removeView(splash),1500);
     }
 
     private void showPage(int index) {
