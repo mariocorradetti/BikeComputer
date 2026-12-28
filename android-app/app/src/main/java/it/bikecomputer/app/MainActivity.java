@@ -298,6 +298,10 @@ public class MainActivity extends Activity {
                 records.addView(dashboard.label(Double.isFinite(highest)?String.format(Locale.ITALY,"Quota massima: %.0f m",highest):"Quota massima: —",16,Dashboard.TEXT));
                 content.addView(records,dashboard.params(-1,-2,10));
             } else {
+                Button sd=dashboard.button("Gestione scheda SD",true);
+                sd.setEnabled(!rideSync.busy());
+                sd.setOnClickListener(v -> openSdBrowser());
+                content.addView(sd);
                 content.addView(dashboard.label("Diagnostica GPS",20,Dashboard.TEXT));
                 gpsDiagView=dashboard.label(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText,16,Dashboard.TEXT);
                 content.addView(gpsDiagView);
@@ -324,6 +328,56 @@ public class MainActivity extends Activity {
             scroll.addView(content);
         }
         scroll.scrollTo(0,0);
+    }
+
+    private void openSdBrowser() {
+        if (rideSync.busy()) return;
+        BluetoothGattService svc=gatt==null?null:gatt.getService(SERVICE);
+        BluetoothGattCharacteristic cmd=svc==null?null:svc.getCharacteristic(RideSync.COMMAND);
+        if (cmd==null || !archiveReady) {
+            new android.app.AlertDialog.Builder(this).setTitle("Scheda SD")
+                .setMessage("Connetti il BikeComputer dalla Dashboard e riprova.")
+                .setPositiveButton("OK",null).show(); return;
+        }
+        android.app.ProgressDialog wait=new android.app.ProgressDialog(this);
+        wait.setMessage("Lettura elenco SD…"); wait.setCancelable(false); wait.show();
+        rideSync.browseSd(gatt,cmd,new RideSync.SdListener() {
+            public void loaded(java.util.List<RideSync.SdEntry> entries) {
+                wait.dismiss(); if(entries!=null) showSdEntries(entries);
+            }
+            public void error(String message) { wait.dismiss(); sdError(message); }
+        });
+    }
+    private void sdError(String message) {
+        if(!destroyed) new android.app.AlertDialog.Builder(this).setTitle("Scheda SD")
+            .setMessage(message).setPositiveButton("OK",null).show();
+    }
+    private void showSdEntries(java.util.List<RideSync.SdEntry> entries) {
+        if(destroyed) return;
+        if(entries.isEmpty()) { sdError("Nessun file trovato sulla scheda SD."); return; }
+        String[] labels=new String[entries.size()]; long total=0;
+        for(int i=0;i<entries.size();i++) {
+            RideSync.SdEntry e=entries.get(i); total+=e.size;
+            labels[i]=e.path+"\n"+android.text.format.Formatter.formatFileSize(this,e.size)
+                +(e.removable?" · mappa eliminabile":" · sola lettura");
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("SD · "+entries.size()+" file · "+
+            android.text.format.Formatter.formatFileSize(this,total))
+            .setItems(labels,(d,i)->{
+                RideSync.SdEntry e=entries.get(i);
+                if(!e.removable) { sdError("File protetto: "+e.path); return; }
+                new android.app.AlertDialog.Builder(this).setTitle("Elimina file mappa?")
+                    .setMessage(e.path+"\\nLa cancellazione è definitiva. Le mappe potrebbero non funzionare fino al nuovo caricamento.")
+                    .setNegativeButton("Annulla",null).setPositiveButton("Elimina",(a,b)->{
+                        BluetoothGattService svc=gatt==null?null:gatt.getService(SERVICE);
+                        BluetoothGattCharacteristic cmd=svc==null?null:svc.getCharacteristic(RideSync.COMMAND);
+                        if(cmd==null || !archiveReady || rideSync.busy()) { sdError("Dispositivo non disponibile"); return; }
+                        rideSync.deleteSd(gatt,cmd,e,new RideSync.SdListener() {
+                            public void loaded(java.util.List<RideSync.SdEntry> ignored) { openSdBrowser(); }
+                            public void error(String message) { sdError(message); }
+                        });
+                    }).show();
+            }).setNegativeButton("Chiudi",null).show();
     }
 
     private void addPeriod(LinearLayout content,String title,long since) {
