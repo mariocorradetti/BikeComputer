@@ -51,11 +51,12 @@ public final class RideSync {
         this.g=g; command=cmd; sdListener=listener; sdMode=true; busy=true;
         sdIndex=entry.index; sdHash=entry.hash; sdRequest(6,sdHash);
     }
+    private int sdChunk() { return Math.max(7, Math.min(231, payload - 7)); }
     private void sdRequest(int op,long value) {
         this.op=op; writeDone=false; responseDone=false; response=null;
         ByteBuffer b=ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN);
         b.put((byte)op).putInt(sdIndex);
-        if(op==5) b.putShort((short)sdOffset); else b.putInt((int)value);
+        if(op==5) { b.putShort((short)sdOffset); b.put((byte)sdChunk()); } else b.putInt((int)value);
         byte[] data=new byte[b.position()]; b.flip(); b.get(data);
         command.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT); command.setValue(data);
         handler.removeCallbacks(timeout); handler.postDelayed(timeout,15000);
@@ -139,7 +140,7 @@ public final class RideSync {
                 int len=data.length-13;
                 sdPath.write(data,13,len); sdOffset+=len;
                 if(sdOffset>1024) throw new Exception("Percorso troppo lungo");
-                if(len==7) { sdRequest(5,0); return; }
+                if(len==sdChunk()) { sdRequest(5,0); return; }
                 SdEntry e=new SdEntry(); e.index=sdIndex; e.size=size; e.hash=hash;
                 e.removable=removable; e.path=new String(sdPath.toByteArray(),StandardCharsets.UTF_8);
                 sdEntries.add(e); sdIndex++; sdListener.progress(sdIndex); sdOffset=0; sdPath=new ByteArrayOutputStream();
