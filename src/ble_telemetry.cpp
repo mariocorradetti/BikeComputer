@@ -19,6 +19,8 @@ static const BLEUUID DATA_UUID("7e8a0002-6f43-4b9e-9f62-4b696b65434f");
 static BLECharacteristic telemetry;
 static BLECharacteristic environmentTelemetry;
 static BLECharacteristic weatherTelemetry;
+static BLECharacteristic altitudeTelemetry;
+extern void altitudeDiagnostics(float&, float&, float&, float&, uint32_t&);
 static BLECharacteristic gpsTelemetry;
 static BLECharacteristic gpsDiagnostic;
 static BLECharacteristic gpsSignal;
@@ -90,6 +92,9 @@ void initBleTelemetry() {
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     weatherTelemetry = service.createCharacteristic(
         BLEUUID("7e8a000b-6f43-4b9e-9f62-4b696b65434f"),
+        BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
+    altitudeTelemetry = service.createCharacteristic(
+        BLEUUID("7e8a000c-6f43-4b9e-9f62-4b696b65434f"),
         BLEProperty::Read | BLEProperty::Notify, BLEPermission::ReadOpen);
     Serial.printf("[BLE] Archive command=%s reply=%s environment=%s\n", archiveCommand ? "OK" : "FAIL", archiveReply ? "OK" : "FAIL", environmentTelemetry ? "OK" : "FAIL");
     archiveQueue = xQueueCreate(4, sizeof(ArchiveRequest));
@@ -285,6 +290,16 @@ void updateBleTelemetry() {
         static_assert(sizeof(EnvPacket) == 20, "Environmental BLE packet");
         environmentTelemetry.setValue((const uint8_t*)&env, sizeof(env));
         environmentTelemetry.notify();
+    }
+    if (altitudeTelemetry && altitudeTelemetry.getSubscribedCount() > 0) {
+        struct __attribute__((packed)) AltPacket {
+            uint32_t flags;
+            float gps, baro, offset, result;
+        } a = {};
+        altitudeDiagnostics(a.gps, a.baro, a.offset, a.result, a.flags);
+        static_assert(sizeof(AltPacket)==20, "Altitude diagnostic packet");
+        altitudeTelemetry.setValue((const uint8_t*)&a, sizeof(a));
+        altitudeTelemetry.notify();
     }
     if (weatherTelemetry && weatherTelemetry.getSubscribedCount() > 0) {
         struct __attribute__((packed)) WeatherPacket {
