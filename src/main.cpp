@@ -24,12 +24,17 @@ void updateEnvironmentSensor();
 #include <PNGdec.h>
 #include "bike_logo_png.h"
 static PNG bootPng;
+// Scale the shared 64x64 Android logo to 200x200 on the TFT.
 static int bootPngLine(PNGDRAW *line) {
     uint16_t pixels[64];
     bootPng.getLineAsRGB565(line, pixels, PNG_RGB565_LITTLE_ENDIAN, 0xffffffff);
-    for (int x=0; x<64; ++x)
-        tft.fillRect(40+x*160/64, 16+line->y*160/64,
-                     (x+1)*160/64-x*160/64, (line->y+1)*160/64-line->y*160/64, pixels[x]);
+    const int y0 = line->y * 200 / 64;
+    const int y1 = (line->y + 1) * 200 / 64;
+    for (int x=0; x<64; ++x) {
+        const int x0 = x * 200 / 64;
+        const int x1 = (x + 1) * 200 / 64;
+        tft.fillRect(20+x0, 4+y0, x1-x0, y1-y0, pixels[x]);
+    }
     return 1;
 }
 static void showBootSplash() {
@@ -46,9 +51,9 @@ static void showBootSplash() {
     tft.setTextWrap(false);
     tft.setTextSize(3);
     tft.setTextColor(white,black);
-    tft.setCursor(3,184); tft.print("BIKE COMPUTER");
+    tft.setCursor(3,208); tft.print("BIKE COMPUTER");
     tft.setTextSize(2); tft.setTextColor(red,black);
-    tft.setCursor(66,218); tft.print("Vai forte !");
+    tft.setCursor(66,232); tft.print("Vai forte !");
     tft.fillRoundRect(30,252,180,48,9,red);
     tft.setTextColor(white,red); tft.setCursor(78,268); tft.print("ANDIAMO");
 }
