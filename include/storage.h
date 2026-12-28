@@ -29,3 +29,8 @@ size_t readRideFile(const char* name, uint32_t offset, uint8_t* data, size_t len
 bool acknowledgeRideFile(const char* name, uint32_t size, uint32_t crc32);
 
 void handleStorageSerial();
+
+// SD browser: files only; deletion restricted to map files under /maps/detail.
+struct SdBrowserEntry { String path; uint32_t size; uint32_t hash; bool removable; };
+int sdBrowserEntry(unsigned index, SdBrowserEntry& entry); // 1 found, 0 end, -1 unavailable
+bool sdBrowserDelete(unsigned index, uint32_t hash);
