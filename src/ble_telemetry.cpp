@@ -296,7 +296,9 @@ void updateBleTelemetry() {
             uint32_t flags;
             float gps, baro, offset, result;
         } a = {};
-        altitudeDiagnostics(a.gps, a.baro, a.offset, a.result, a.flags);
+        float gps, baro, offset, result; uint32_t flags;
+        altitudeDiagnostics(gps, baro, offset, result, flags);
+        a.flags=flags; a.gps=gps; a.baro=baro; a.offset=offset; a.result=result;
         static_assert(sizeof(AltPacket)==20, "Altitude diagnostic packet");
         altitudeTelemetry.setValue((const uint8_t*)&a, sizeof(a));
         altitudeTelemetry.notify();
