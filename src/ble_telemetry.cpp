@@ -151,7 +151,7 @@ static void archiveTick() {
             out[4]=strstr(info.name,"_recovered")?1:0;
             put32(out+5,info.size); put32(out+9,info.crc32); n=13;
         }
-    } else if (q.bytes[0]==5 && q.len==7) {
+    } else if (q.bytes[0]==5 && (q.len==7 || q.len==8)) {
         SdBrowserEntry e;
         int result=sdBrowserEntry(get32(q.bytes+1),e);
         out[1]=result==0?1:result<0?2:0;
@@ -161,7 +161,9 @@ static void archiveTick() {
             else {
                 put32(out+2,e.size); put32(out+6,e.hash);
                 out[10]=e.removable?1:0; out[11]=offset; out[12]=offset>>8;
-                size_t len=e.path.length()-offset; if(len>7) len=7;
+                size_t limit=q.len==8 ? q.bytes[7] : 7;
+                if(limit<7 || limit>231) limit=7;
+                size_t len=e.path.length()-offset; if(len>limit) len=limit;
                 memcpy(out+13,e.path.c_str()+offset,len); n=13+len;
             }
         }
