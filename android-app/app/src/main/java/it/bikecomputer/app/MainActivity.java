@@ -631,7 +631,18 @@ public class MainActivity extends Activity {
 
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
-            if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) { if (g==gatt) { rideSync.setMtu(23); if (!g.requestMtu(247)) g.discoverServices(); } }
+            if (state == BluetoothProfile.STATE_CONNECTED && result == BluetoothGatt.GATT_SUCCESS) { if (g==gatt) {
+                // Prefer low latency for all transfers; Android may decline.
+                try {
+                    g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+                    if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        g.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK,
+                            BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_OPTION_NO_PREFERRED);
+                    }
+                } catch (SecurityException | IllegalStateException ignored) { }
+                rideSync.setMtu(23);
+                if (!g.requestMtu(517)) g.discoverServices();
+            } }
             else if (state == BluetoothProfile.STATE_DISCONNECTED || result != BluetoothGatt.GATT_SUCCESS) {
                 runOnUiThread(() -> { if (g == gatt) { pauseOnDisconnect(); g.close(); gatt = null; connect.setText("Connetti"); status.setText("Disconnesso"); scheduleReconnect(); } });
             }
