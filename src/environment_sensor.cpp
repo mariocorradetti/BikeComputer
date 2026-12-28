@@ -21,6 +21,7 @@ unsigned long lastSaved = 0;
 float savedOffset = NAN;
 Preferences altitudePrefs;
 bool prefsReady = false;
+float lastGpsAltitude = NAN;
 // HDOP is a horizontal-quality proxy, not a vertical accuracy estimate.
 float gpsWeight(float hdop) {
     if (!isfinite(hdop) || hdop <= 0) return 0.1f;
@@ -47,6 +48,7 @@ void updateBarometer(float p) {
     else altitudeFiltered += 0.25f * (altitude - altitudeFiltered);
     // GPS absolute reference, barometer for short-term changes.
     float gpsH = gpsAltitudeValue(), hdop = gpsHdop();
+    lastGpsAltitude = gpsHasFix() && isfinite(gpsH) ? gpsH : NAN;
     unsigned long now = millis();
     if (gpsHasFix() && isfinite(gpsH) && gpsH > -500 && gpsH < 9000 &&
         true) {
@@ -210,4 +212,14 @@ void resetBarometerRide() {
     ascentMeters = 0;
     wasRunning = false;
     slope = 0;
+}
+
+// Diagnostic snapshot for BLE; values are metres, NAN means unavailable.
+void altitudeDiagnostics(float& gps, float& baro, float& offset, float& result, uint32_t& flags) {
+    gps = environmentValid && gpsHasFix() ? lastGpsAltitude : NAN;
+    baro = environmentValid ? altitudeFiltered : NAN;
+    offset = altitudeOffset;
+    result = environmentValid ? baroAltitude : NAN;
+    flags = (environmentValid ? 1UL : 0UL) | (isfinite(altitudeOffset) ? 2UL : 0UL) |
+            (isfinite(gps) ? 4UL : 0UL);
 }
