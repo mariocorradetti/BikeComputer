@@ -35,9 +35,13 @@ static int bootPngLine(PNGDRAW *line) {
 static void showBootSplash() {
     const uint16_t red=0xe126, white=0xffff, black=0x0000;
     tft.fillScreen(black);
-    if (bootPng.openFLASH((uint8_t*)bikeLogoPng, sizeof(bikeLogoPng), bootPngLine)) {
+    // PNGdec returns PNG_SUCCESS (zero) on success.
+    int logoStatus = bootPng.openFLASH((uint8_t*)bikeLogoPng, sizeof(bikeLogoPng), bootPngLine);
+    if (logoStatus == PNG_SUCCESS) {
         bootPng.decode(nullptr, 0);
         bootPng.close();
+    } else {
+        Serial.printf("[LOGO] PNG open failed: %d\n", logoStatus);
     }
     tft.setTextWrap(false);
     tft.setTextSize(3);
