@@ -24,22 +24,12 @@ void updateEnvironmentSensor();
 #include <PNGdec.h>
 #include "bike_logo_png.h"
 static PNG bootPng;
-// Render the shared PNG into a 200x200 area, using its actual dimensions.
-// PNGdec requires a full-width RGB565 scanline buffer.
+// Firmware logo: separate 200x200 PNG, generated from original.
 static int bootPngLine(PNGDRAW *line) {
-    const int w = bootPng.getWidth();
-    const int h = bootPng.getHeight();
-    static uint16_t pixels[512];
-    if (w <= 0 || w > 512 || h <= 0) return 0;
-    bootPng.getLineAsRGB565(line, pixels, PNG_RGB565_LITTLE_ENDIAN, 0xffffffff);
-    const int y0 = line->y * 200 / h;
-    const int y1 = (line->y + 1) * 200 / h;
-    if (y1 <= y0) return 1;
-    for (int x = 0; x < w; ++x) {
-        const int x0 = x * 200 / w;
-        const int x1 = (x + 1) * 200 / w;
-        if (x1 > x0) tft.fillRect(20+x0, 4+y0, x1-x0, y1-y0, pixels[x]);
-    }
+    static uint16_t pixels[200];
+    if (line->iWidth != 200 || line->y < 0 || line->y >= 200) return 0;
+    bootPng.getLineAsRGB565(line, pixels, PNG_RGB565_LITTLE_ENDIAN, 0x00000000);
+    tft.drawRGBBitmap(20, 4 + line->y, pixels, 200, 1);
     return 1;
 }
 static void showBootSplash() {
