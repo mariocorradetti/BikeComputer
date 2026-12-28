@@ -475,6 +475,44 @@ static void sdInventory(bool verbose) {
     Serial.printf("[SD] Files=%lu Directories=%lu FileBytes=%llu\n",(unsigned long)stats.files,(unsigned long)stats.dirs,(unsigned long long)bytes);
 }
 
+// Read-only enumeration. No arbitrary paths accepted from BLE.
+static uint32_t sdPathHash(const String& path) {
+    uint32_t h=2166136261UL;
+    for (size_t i=0;i<path.length();++i) { h^=(uint8_t)path[i]; h*=16777619UL; }
+    return h;
+}
+static bool sdFindEntry(const String& path, unsigned target, unsigned& count, SdBrowserEntry& e, unsigned depth) {
+    if (depth>24) return false;
+    File dir=SD_MMC.open(path);
+    if (!dir || !dir.isDirectory()) return false;
+    for (File f=dir.openNextFile(); f; f=dir.openNextFile()) {
+        String name=f.name();
+        if (!name.startsWith("/")) name=(path=="/" ? String("/") : path+"/")+name;
+        bool isDir=f.isDirectory(); uint32_t size=f.size(); f.close();
+        if (isDir) {
+            if (sdFindEntry(name,target,count,e,depth+1)) { dir.close(); return true; }
+        } else if (count++==target) {
+            e.path=name; e.size=size; e.hash=sdPathHash(name);
+            String leaf=name.substring(name.lastIndexOf('/')+1);
+            e.removable=name.startsWith("/maps/detail/") && validMapName(leaf) &&
+                name==String("/maps/detail/")+leaf;
+            dir.close(); return true;
+        }
+    }
+    dir.close(); return false;
+}
+int sdBrowserEntry(unsigned index, SdBrowserEntry& entry) {
+    if (!sdReady || mapUpload) return -1;
+    unsigned count=0;
+    return sdFindEntry("/",index,count,entry,0) ? 1 : 0;
+}
+bool sdBrowserDelete(unsigned index, uint32_t hash) {
+    if (!sdReady || mapUpload || rideRunning || wasRunning || logFile || sessionPath.length()) return false;
+    SdBrowserEntry e;
+    if (sdBrowserEntry(index,e)!=1 || !e.removable || e.hash!=hash) return false;
+    return SD_MMC.remove(e.path);
+}
+
 // Non-blocking USB serial diagnostics and explicit maintenance.
 void handleStorageSerial() {
     static String command;
