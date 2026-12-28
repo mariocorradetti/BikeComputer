@@ -151,6 +151,22 @@ static void archiveTick() {
             out[4]=strstr(info.name,"_recovered")?1:0;
             put32(out+5,info.size); put32(out+9,info.crc32); n=13;
         }
+    } else if (q.bytes[0]==5 && q.len==7) {
+        SdBrowserEntry e;
+        int result=sdBrowserEntry(get32(q.bytes+1),e);
+        out[1]=result==0?1:result<0?2:0;
+        unsigned offset=q.bytes[5] | (q.bytes[6]<<8);
+        if (result==1) {
+            if (e.path.length()>65535 || offset>e.path.length()) out[1]=2;
+            else {
+                put32(out+2,e.size); put32(out+6,e.hash);
+                out[10]=e.removable?1:0; out[11]=offset; out[12]=offset>>8;
+                size_t len=e.path.length()-offset; if(len>7) len=7;
+                memcpy(out+13,e.path.c_str()+offset,len); n=13+len;
+            }
+        }
+    } else if (q.bytes[0]==6 && q.len==9) {
+        out[1]=sdBrowserDelete(get32(q.bytes+1),get32(q.bytes+5))?0:2;
     } else if (q.bytes[0]==4 && q.len==5) {
         // Explicit user request: remove one closed ride per request; never .part.
         if (listRideFile(0,info)) {
