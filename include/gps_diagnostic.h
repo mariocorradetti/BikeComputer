@@ -26,14 +26,14 @@ inline void checkSentence(const char* s) {
 }
 extern char line[160], command[40];
 extern size_t used, cmdUsed;
-extern bool collecting=false, recording=false, fsOK=false;
+extern bool collecting, recording, fsOK;
 extern File logFile;
 extern uint32_t started, lastSample, lastGga;
 extern int satellites, fixQuality;
 extern uint32_t ggaCount, gsvCount, overflowCount;
 extern uint32_t gsvLast, gsvCycle;
 extern int visible, snr[33], pendingSnr[33];
-extern bool gsvActive=false;
+extern bool gsvActive;
 extern char rawGga[160], rawGsv[160], rawGsa[160];
 // Keep recent GSA sentences per talker/system; BLE must not sample only the last one.
 extern char gsaCache[12][160];
@@ -62,10 +62,10 @@ inline void nextGsa(char* out,size_t size) {
     if(size) out[0]=0;
 }
 extern uint32_t firstFixMs;
-extern bool firstFixSeen=false;
+extern bool firstFixSeen;
 extern int powerMode;
 extern uint32_t lastFixTime, fixLostAt;
-extern bool previousFix=false;
+extern bool previousFix;
 extern uint32_t fixLossCount;
 extern float hdop, altitude;
 extern double lat, lon;
