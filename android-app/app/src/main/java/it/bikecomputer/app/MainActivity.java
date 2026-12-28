@@ -365,8 +365,15 @@ public class MainActivity extends Activity {
                 .setPositiveButton("OK",null).show(); return;
         }
         android.app.ProgressDialog wait=new android.app.ProgressDialog(this);
-        wait.setMessage("Lettura elenco SD…"); wait.setCancelable(false); wait.show();
+        wait.setMessage("Lettura elenco SD… 0 file");
+        wait.setCancelable(true);
+        wait.setButton(android.content.DialogInterface.BUTTON_NEGATIVE,"Annulla",(d,w)->{
+            rideSync.cancel(); stopConnection();
+        });
+        wait.setOnCancelListener(d->{ rideSync.cancel(); stopConnection(); });
+        wait.show();
         rideSync.browseSd(gatt,cmd,new RideSync.SdListener() {
+            public void progress(int files) { wait.setMessage("Lettura elenco SD… "+files+" file"); }
             public void loaded(java.util.List<RideSync.SdEntry> entries) {
                 wait.dismiss(); if(entries!=null) showSdEntries(entries);
             }
