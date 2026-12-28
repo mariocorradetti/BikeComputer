@@ -21,55 +21,32 @@ void updateEnvironmentSensor();
 
 // Logo BikeComputer: stesso motivo montagna/bicicletta dell'app Android.
 // Coordinate del disegno vettoriale 108x108, scalate sul display 240x320.
-static int logoX(int x) { return 40 + x * 160 / 108; }
-static int logoY(int y) { return 28 + y * 160 / 108; }
-static void logoLine(int x1,int y1,int x2,int y2,uint16_t color) {
-    tft.drawLine(logoX(x1),logoY(y1),logoX(x2),logoY(y2),color);
+#include <PNGdec.h>
+#include "bike_logo_png.h"
+static PNG bootPng;
+static int bootPngLine(PNGDRAW *line) {
+    uint16_t pixels[64];
+    bootPng.getLineAsRGB565(line, pixels, PNG_RGB565_LITTLE_ENDIAN, 0xffffffff);
+    for (int x=0; x<64; ++x)
+        tft.fillRect(40+x*160/64, 16+line->y*160/64,
+                     (x+1)*160/64-x*160/64, (line->y+1)*160/64-line->y*160/64, pixels[x]);
+    return 1;
 }
-static void logoTriangle(int x1,int y1,int x2,int y2,int x3,int y3,uint16_t c) {
-    tft.fillTriangle(logoX(x1),logoY(y1),logoX(x2),logoY(y2),logoX(x3),logoY(y3),c);
-}
-static void showBootSplash()
-{
-    const uint16_t red = 0xe126, white = 0xffff, black = 0x0000;
+static void showBootSplash() {
+    const uint16_t red=0xe126, white=0xffff, black=0x0000;
     tft.fillScreen(black);
-    // Profilo montano rosso.
-    logoTriangle(15,49,36,23,36,33,red);
-    logoTriangle(15,49,36,33,22,49,red);
-    logoTriangle(36,23,48,36,49,46,red);
-    logoTriangle(36,23,49,46,36,33,red);
-    logoTriangle(48,36,62,17,62,29,red);
-    logoTriangle(48,36,62,29,49,46,red);
-    logoTriangle(62,17,92,49,78,45,red);
-    logoTriangle(62,17,78,45,62,29,red);
-    // Ruote bianche e telaio rosso.
-    for (int x : {32,76}) {
-        tft.fillCircle(logoX(x),logoY(73),19,white);
-        tft.fillCircle(logoX(x),logoY(73),13,black);
-    }
-    for (int i=0;i<3;i++) {
-        int d=i-1;
-        logoLine(31,74+d,44,49+d,red);
-        logoLine(44,49+d,59,49+d,red);
-        logoLine(59,49+d,74,74+d,red);
-        logoLine(31,74+d,52,74+d,red);
-        logoLine(52,74+d,59,49+d,red);
-        logoLine(41,45+d,51,45+d,red);
-        logoLine(58,46+d,70,46+d,red);
+    if (bootPng.openFLASH((uint8_t*)bikeLogoPng, sizeof(bikeLogoPng), bootPngLine)) {
+        bootPng.decode(nullptr, 0);
+        bootPng.close();
     }
     tft.setTextWrap(false);
     tft.setTextSize(3);
     tft.setTextColor(white,black);
-    tft.setCursor(3, 184);
-    tft.print("BIKE COMPUTER");
-    tft.setTextSize(2);
-    tft.setTextColor(red,black);
-    tft.setCursor(66, 218);
-    tft.print("Vai forte !");
-    tft.fillRoundRect(30, 252, 180, 48, 9, red);
-    tft.setTextColor(white, red);
-    tft.setCursor(78, 268);
-    tft.print("ANDIAMO");
+    tft.setCursor(3,184); tft.print("BIKE COMPUTER");
+    tft.setTextSize(2); tft.setTextColor(red,black);
+    tft.setCursor(66,218); tft.print("Vai forte !");
+    tft.fillRoundRect(30,252,180,48,9,red);
+    tft.setTextColor(white,red); tft.setCursor(78,268); tft.print("ANDIAMO");
 }
 
 static void waitForBootTouch()
