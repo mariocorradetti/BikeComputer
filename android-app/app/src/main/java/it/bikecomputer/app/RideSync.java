@@ -29,6 +29,7 @@ public final class RideSync {
     public interface SdListener {
         void loaded(java.util.List<SdEntry> entries);
         void error(String message);
+        default void progress(int files) {}
     }
     public static final class SdEntry {
         public int index; public long size, hash; public boolean removable; public String path;
@@ -141,7 +142,7 @@ public final class RideSync {
                 if(len==7) { sdRequest(5,0); return; }
                 SdEntry e=new SdEntry(); e.index=sdIndex; e.size=size; e.hash=hash;
                 e.removable=removable; e.path=new String(sdPath.toByteArray(),StandardCharsets.UTF_8);
-                sdEntries.add(e); sdIndex++; sdOffset=0; sdPath=new ByteArrayOutputStream();
+                sdEntries.add(e); sdIndex++; sdListener.progress(sdIndex); sdOffset=0; sdPath=new ByteArrayOutputStream();
                 if(sdIndex>10000) throw new Exception("Troppi file SD");
                 sdRequest(5,0); return;
             }
