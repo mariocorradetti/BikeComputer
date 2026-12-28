@@ -1,4 +1,4 @@
-# Embed the same logo used by Android in the firmware.
+# Embed the dedicated 200x200 firmware logo.
 Import("env")
 from pathlib import Path
 src = Path(env.subst("$PROJECT_DIR")) / "android-app/app/src/main/res/drawable-nodpi/bike_logo_image.png"
