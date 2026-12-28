@@ -46,6 +46,9 @@ public class MainActivity extends Activity {
     }
     private LiveMap liveMap;
     private static final UUID WEATHER = UUID.fromString("7e8a000b-6f43-4b9e-9f62-4b696b65434f");
+    private static final UUID ALT_DIAG = UUID.fromString("7e8a000c-6f43-4b9e-9f62-4b696b65434f");
+    private TextView altitudeDiagView;
+    private String altitudeDiagText="Diagnostica quota: —";
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
     private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
     private volatile long envTime;
@@ -306,6 +309,8 @@ public class MainActivity extends Activity {
                 Button clearGps=dashboard.button("Cancella eventi GPS",false);
                 clearGps.setOnClickListener(v->{ gpsEvents=""; getSharedPreferences("gps_debug",0).edit().remove("events").apply(); events.setText("Nessun evento"); });
                 content.addView(clearGps);
+                altitudeDiagView=dashboard.label(altitudeDiagText,16,Dashboard.TEXT);
+                content.addView(altitudeDiagView);
                 content.addView(dashboard.label("RAW GPS · NMEA originali",20,Dashboard.TEXT));
                 rawGpsView=dashboard.label("GGA: "+rawGga+"\nGSV: "+rawGsv+"\nGSA: "+rawGsa+"\n"+constellationLabel(rawGsa),14,Dashboard.TEXT);
                 rawGpsView.setTextIsSelectable(true);
@@ -446,6 +451,16 @@ public class MainActivity extends Activity {
         if(!g.writeDescriptor(d)) subscribeArchive(g);
     }
 
+    private void subscribeAltitude(BluetoothGatt g) {
+        BluetoothGattService svc=g.getService(SERVICE);
+        BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(ALT_DIAG);
+        if(c==null || !g.setCharacteristicNotification(c,true)) { subscribeArchive(g); return; }
+        BluetoothGattDescriptor d=c.getDescriptor(CCC);
+        if(d==null) { subscribeArchive(g); return; }
+        d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        if(!g.writeDescriptor(d)) subscribeArchive(g);
+    }
+
     private void subscribeGpsRaw(BluetoothGatt g) {
         BluetoothGattService svc=g.getService(SERVICE);
         BluetoothGattCharacteristic c=svc==null?null:svc.getCharacteristic(GPS_RAW);
@@ -553,7 +568,7 @@ public class MainActivity extends Activity {
             }
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int result) {
-            runOnUiThread(() -> { if (g == gatt) { if(result==0) reconnectAttempts=0; status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { subscribeWeather(g); } else if (result == 0 && WEATHER.equals(d.getCharacteristic().getUuid())) { subscribeGps(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeGpsSignal(g); else if (result == 0 && GPS_SIGNAL.equals(d.getCharacteristic().getUuid())) subscribeGpsDetail(g); else if (result == 0 && GPS_DETAIL.equals(d.getCharacteristic().getUuid())) subscribeGpsRaw(g); else if (result == 0 && GPS_RAW.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
+            runOnUiThread(() -> { if (g == gatt) { if(result==0) reconnectAttempts=0; status.setText(result == 0 ? "Connesso" : "Errore notifiche"); connect.setText("Disconnetti"); if (result == 0 && DATA.equals(d.getCharacteristic().getUuid())) { if (g.getService(SERVICE).getCharacteristic(ENV)!=null) subscribeEnvironment(g); else if (g.getService(SERVICE).getCharacteristic(GPS)!=null) subscribeGps(g); else subscribeArchive(g); } else if (result == 0 && ENV.equals(d.getCharacteristic().getUuid())) { subscribeWeather(g); } else if (result == 0 && WEATHER.equals(d.getCharacteristic().getUuid())) { subscribeGps(g); } else if (result == 0 && GPS.equals(d.getCharacteristic().getUuid())) subscribeGpsDiagnostic(g); else if (result == 0 && GPS_DIAG.equals(d.getCharacteristic().getUuid())) subscribeGpsSignal(g); else if (result == 0 && GPS_SIGNAL.equals(d.getCharacteristic().getUuid())) subscribeGpsDetail(g); else if (result == 0 && GPS_DETAIL.equals(d.getCharacteristic().getUuid())) subscribeGpsRaw(g); else if (result == 0 && GPS_RAW.equals(d.getCharacteristic().getUuid())) subscribeAltitude(g); else if (result == 0 && ALT_DIAG.equals(d.getCharacteristic().getUuid())) subscribeArchive(g); else if (result == 0 && RideSync.REPLY.equals(d.getCharacteristic().getUuid())) { archiveReady=true; if(page==1) showPage(1); } } });
         }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
             if(RideSync.COMMAND.equals(c.getUuid())) runOnUiThread(() -> rideSync.written(g,result));
@@ -569,6 +584,15 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> receiveRawGps(g,copy)); return;
             }
             if (data == null || data.length != 20) return;
+            if (ALT_DIAG.equals(c.getUuid())) {
+                ByteBuffer a=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
+                int flags=a.getInt(); float gps=a.getFloat(), baro=a.getFloat(), offset=a.getFloat(), result=a.getFloat();
+                String message=String.format(Locale.ITALY,
+                    "Diagnostica quota\nGPS: %.1f m\nBarometro non corretto: %.1f m\nOffset: %.1f m\nQuota finale: %.1f m\nCalibrazione: %s",
+                    gps,baro,offset,result,(flags&2)!=0?"disponibile":"non disponibile");
+                runOnUiThread(() -> { if(g==gatt) { altitudeDiagText=message; if(page==3 && altitudeDiagView!=null) altitudeDiagView.setText(message); } });
+                return;
+            }
             if (GPS_DETAIL.equals(c.getUuid())) {
                 ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
                 long overflow=Integer.toUnsignedLong(b.getInt());
@@ -764,6 +788,7 @@ public class MainActivity extends Activity {
 
     private void pauseOnDisconnect() {
         archiveReady=false;
+        altitudeDiagText="Diagnostica quota: —";
         gpsDiagText="Diagnostica GPS non disponibile"; gpsSignalText="Segnale GPS: —"; gpsDetailText="Dettaglio satelliti: —"; gpsDiagTime=0; lastGpsFix=-1;
         if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText);
         liveMap.disconnected();
