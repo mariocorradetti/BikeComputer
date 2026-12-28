@@ -49,6 +49,9 @@ public class MainActivity extends Activity {
     private static final UUID ALT_DIAG = UUID.fromString("7e8a000c-6f43-4b9e-9f62-4b696b65434f");
     private TextView altitudeDiagView;
     private String altitudeDiagText="Diagnostica quota: —";
+    private String altitudeBaseText="Diagnostica quota: —", qnhDiagText="QNH stimato: —";
+    private String vdopText="—";
+    private long vdopTime=-1;
     private static final UUID ENV = UUID.fromString("7e8a0003-6f43-4b9e-9f62-4b696b65434f");
     private volatile float envTemp = Float.NaN, envPressure = Float.NaN, envHumidity = Float.NaN, envAscent = Float.NaN;
     private volatile long envTime;
@@ -91,7 +94,7 @@ public class MainActivity extends Activity {
     private void refreshGpsDiagnostics() {
         if (page != 3 || gpsDiagView == null || !uiDue(lastDiagUi)) return;
         lastDiagUi = android.os.SystemClock.elapsedRealtime();
-        gpsDiagView.setText(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText);
+        gpsDiagView.setText(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText+"\nVDOP: "+(vdopTime>=0 && android.os.SystemClock.elapsedRealtime()-vdopTime<8000?vdopText:"—"));
     }
     private long lastRideTime = -1;
     private boolean lastRunning;
@@ -328,7 +331,7 @@ public class MainActivity extends Activity {
                 sd.setOnClickListener(v -> openSdBrowser());
                 content.addView(sd);
                 content.addView(dashboard.label("Diagnostica GPS",20,Dashboard.TEXT));
-                gpsDiagView=dashboard.label(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText,16,Dashboard.TEXT);
+                gpsDiagView=dashboard.label(gpsDiagText+"\n"+gpsSignalText+"\n"+gpsDetailText+"\nVDOP: —",16,Dashboard.TEXT);
                 content.addView(gpsDiagView);
                 constellationView=dashboard.label(constellationSummary(),18,Dashboard.MUTED);
                 content.addView(constellationView);
@@ -600,6 +603,21 @@ public class MainActivity extends Activity {
         return "Ultima costellazione GSA: "+name;
     }
 
+    // GSA fields 15/16/17 are PDOP/HDOP/VDOP. Reject malformed or non-3D fixes.
+    private static String parseVdop(String line) {
+        try {
+            int star=line.indexOf('*');
+            if(star<0 || star+3!=line.length() || !line.startsWith("$")) return "—";
+            int sum=0;
+            for(int i=1;i<star;i++) sum^=line.charAt(i);
+            if(sum!=Integer.parseInt(line.substring(star+1),16)) return "—";
+            String[] fields=line.substring(0,star).split(",",-1);
+            if(fields.length<18 || !"3".equals(fields[2])) return "—";
+            float v=Float.parseFloat(fields[17]);
+            return Float.isFinite(v) && v>0 && v<99 ? String.format(Locale.ITALY,"%.2f",v) : "—";
+        } catch (RuntimeException e) { return "—"; }
+    }
+
     private void receiveRawGps(BluetoothGatt g, byte[] data) {
         if(g!=gatt || data==null || data.length<4) return;
         int seq=data[0]&255, kind=data[1]&255, part=data[2]&127;
@@ -611,7 +629,7 @@ public class MainActivity extends Activity {
         if((data[2]&128)!=0) {
             String line=rawBuffer.toString(); rawSeq=-1;
             if(kind==0) rawGga=line; else if(kind==1) rawGsv=line; else rawGsa=line;
-            if(kind==2) rememberGsa(line);
+            if(kind==2) { rememberGsa(line); vdopText=parseVdop(line); vdopTime=android.os.SystemClock.elapsedRealtime(); }
             if(kind==2 && page==3 && constellationView!=null) {
                 String label=constellationLabel(rawGsa);
                 constellationView.setText(constellationSummary());
@@ -687,7 +705,7 @@ public class MainActivity extends Activity {
                 String message=String.format(Locale.ITALY,
                     "Diagnostica quota\nGPS: %.1f m\nBarometro non corretto: %.1f m\nOffset: %.1f m\nQuota finale: %.1f m\nCalibrazione: %s",
                     gps,baro,offset,result,(flags&2)!=0?"disponibile":"non disponibile");
-                runOnUiThread(() -> { if(g==gatt) { altitudeDiagText=message; if(page==3 && altitudeDiagView!=null) altitudeDiagView.setText(message); } });
+                runOnUiThread(() -> { if(g==gatt) { altitudeBaseText=message; altitudeDiagText=message+"\n"+qnhDiagText; if(page==3 && altitudeDiagView!=null) altitudeDiagView.setText(altitudeDiagText); } });
                 return;
             }
             if (GPS_DETAIL.equals(c.getUuid())) {
@@ -741,8 +759,8 @@ public class MainActivity extends Activity {
             if (WEATHER.equals(c.getUuid())) {
                 if(data==null || data.length<20) return;
                 ByteBuffer w=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
-                int status=w.getInt(); float sea=w.getFloat(), dew=w.getFloat(), trend=w.getFloat();
-                runOnUiThread(() -> { if(g==gatt && page==0) dashboard.weather(sea,dew,trend,status); });
+                int status=w.getInt(); float sea=w.getFloat(), dew=w.getFloat(), trend=w.getFloat(), qnh=w.getFloat();
+                runOnUiThread(() -> { if(g==gatt) { qnhDiagText="QNH stimato: "+(Float.isFinite(qnh)?String.format(Locale.ITALY,"%.1f hPa",qnh):"—")+"\nPressione sensore: "+(Float.isFinite(envPressure)?String.format(Locale.ITALY,"%.1f hPa",envPressure):"—"); altitudeDiagText=altitudeBaseText+"\n"+qnhDiagText; if(page==3 && altitudeDiagView!=null) altitudeDiagView.setText(altitudeDiagText); if(page==0) dashboard.weather(sea,dew,trend,status); } });
                 return;
             }
             if (ENV.equals(c.getUuid())) {
@@ -885,7 +903,7 @@ public class MainActivity extends Activity {
 
     private void pauseOnDisconnect() {
         archiveReady=false;
-        altitudeDiagText="Diagnostica quota: —";
+        altitudeDiagText="Diagnostica quota: —"; altitudeBaseText=altitudeDiagText; qnhDiagText="QNH stimato: —"; vdopTime=-1; vdopText="—";
         gpsDiagText="Diagnostica GPS non disponibile"; gpsSignalText="Segnale GPS: —"; gpsDetailText="Dettaglio satelliti: —"; gpsDiagTime=0; lastGpsFix=-1;
         if(gpsDiagView!=null) gpsDiagView.setText(gpsDiagText);
         liveMap.disconnected();

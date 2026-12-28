@@ -223,3 +223,13 @@ void altitudeDiagnostics(float& gps, float& baro, float& offset, float& result, 
     flags = (environmentValid ? 1UL : 0UL) | (isfinite(altitudeOffset) ? 2UL : 0UL) |
             (isfinite(gps) ? 4UL : 0UL);
 }
+
+// Equivalent QNH of the filtered barometric altitude and current GPS correction.
+// This is an estimate, not an independent meteorological measurement.
+float estimatedQnh() {
+    if (!environmentValid || !isfinite(altitudeFiltered) || !isfinite(altitudeOffset)) return NAN;
+    float a=1.0f-altitudeFiltered/44330.0f;
+    float b=1.0f-(altitudeFiltered+altitudeOffset)/44330.0f;
+    if (a<=0 || b<=0) return NAN;
+    return seaLevelPressure*powf(a/b,5.255f);
+}

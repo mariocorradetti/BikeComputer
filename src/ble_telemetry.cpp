@@ -324,8 +324,8 @@ void updateBleTelemetry() {
     if (weatherTelemetry && weatherTelemetry.getSubscribedCount() > 0) {
         struct __attribute__((packed)) WeatherPacket {
             uint32_t status;
-            float seaPressure, dewPoint, trend3h, reserved;
-        } w = {(uint32_t)weatherStatus, weatherSeaPressure, weatherDewPoint, weatherTrend3h, NAN};
+            float seaPressure, dewPoint, trend3h, estimatedQnh;
+        } w = {(uint32_t)weatherStatus, weatherSeaPressure, weatherDewPoint, weatherTrend3h, estimatedQnh()};
         static_assert(sizeof(WeatherPacket)==20, "Weather packet");
         weatherTelemetry.setValue((const uint8_t*)&w, sizeof(w));
         weatherTelemetry.notify();
