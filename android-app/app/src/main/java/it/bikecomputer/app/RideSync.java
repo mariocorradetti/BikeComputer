@@ -26,6 +26,40 @@ public final class RideSync {
     private int payload = 14;
     // Set only from the actual negotiated ATT MTU; default supports old devices.
     public void setMtu(int mtu) { payload = Math.max(14, Math.min(238, mtu - 9)); }
+    public interface SdListener {
+        void loaded(java.util.List<SdEntry> entries);
+        void error(String message);
+    }
+    public static final class SdEntry {
+        public int index; public long size, hash; public boolean removable; public String path;
+    }
+    private SdListener sdListener;
+    private java.util.ArrayList<SdEntry> sdEntries;
+    private ByteArrayOutputStream sdPath;
+    private int sdIndex, sdOffset;
+    private long sdHash;
+    private boolean sdMode;
+    public void browseSd(BluetoothGatt g, BluetoothGattCharacteristic cmd, SdListener listener) {
+        if (busy) return;
+        this.g=g; command=cmd; sdListener=listener; sdMode=true; busy=true;
+        sdEntries=new java.util.ArrayList<>(); sdIndex=0; sdOffset=0; sdPath=new ByteArrayOutputStream();
+        sdRequest(5,0);
+    }
+    public void deleteSd(BluetoothGatt g, BluetoothGattCharacteristic cmd, SdEntry entry, SdListener listener) {
+        if (busy || !entry.removable) return;
+        this.g=g; command=cmd; sdListener=listener; sdMode=true; busy=true;
+        sdIndex=entry.index; sdHash=entry.hash; sdRequest(6,sdHash);
+    }
+    private void sdRequest(int op,long value) {
+        this.op=op; writeDone=false; responseDone=false; response=null;
+        ByteBuffer b=ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN);
+        b.put((byte)op).putInt(sdIndex);
+        if(op==5) b.putShort((short)sdOffset); else b.putInt((int)value);
+        byte[] data=new byte[b.position()]; b.flip(); b.get(data);
+        command.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT); command.setValue(data);
+        handler.removeCallbacks(timeout); handler.postDelayed(timeout,15000);
+        if(!g.writeCharacteristic(command)) fail("Richiesta SD non inviata");
+    }
     private boolean deleting; private int deleted;
     private byte[] response;
     private ByteArrayOutputStream bytes;
@@ -43,11 +77,11 @@ public final class RideSync {
         listener.progress(0); listener.status("Eliminazione uscite sul dispositivo…"); send(4,0,false);
     }
     public void cancel() {
-        handler.removeCallbacks(timeout); busy=false; g=null; command=null; bytes=null;
+        handler.removeCallbacks(timeout); busy=false; g=null; command=null; bytes=null; sdMode=false;
     }
     private void fail(String msg) {
         if (!busy) return;
-        cancel(); listener.status(msg); listener.finished();
+        SdListener sd=sdMode?sdListener:null; cancel(); if(sd!=null) sd.error(msg); else { listener.status(msg); listener.finished(); }
     }
     private void done() {
         int n=count; cancel(); listener.status("Sincronizzazione completata: "+n+" uscite"); listener.finished();
@@ -85,6 +119,32 @@ public final class RideSync {
         try {
             ByteBuffer b=ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
             b.get(); int status=b.get()&255;
+            if (sdMode) {
+                if(op==6) {
+                    if(status!=0) throw new Exception("Eliminazione non consentita o file cambiato");
+                    SdListener cb=sdListener; cancel(); cb.loaded(null); return;
+                }
+                if(status==1) {
+                    if(sdOffset!=0) throw new Exception("Elenco SD incompleto");
+                    SdListener cb=sdListener; java.util.List<SdEntry> result=sdEntries;
+                    cancel(); cb.loaded(result); return;
+                }
+                if(status!=0 || data.length<13) throw new Exception("Scheda SD non disponibile");
+                long size=Integer.toUnsignedLong(b.getInt()), hash=Integer.toUnsignedLong(b.getInt());
+                boolean removable=b.get()!=0; int offset=b.getShort()&65535;
+                if(offset!=sdOffset) throw new Exception("Offset SD non valido");
+                if(sdOffset==0) sdHash=hash;
+                if(hash!=sdHash) throw new Exception("Elenco SD cambiato");
+                int len=data.length-13;
+                sdPath.write(data,13,len); sdOffset+=len;
+                if(sdOffset>1024) throw new Exception("Percorso troppo lungo");
+                if(len==7) { sdRequest(5,0); return; }
+                SdEntry e=new SdEntry(); e.index=sdIndex; e.size=size; e.hash=hash;
+                e.removable=removable; e.path=new String(sdPath.toByteArray(),StandardCharsets.UTF_8);
+                sdEntries.add(e); sdIndex++; sdOffset=0; sdPath=new ByteArrayOutputStream();
+                if(sdIndex>10000) throw new Exception("Troppi file SD");
+                sdRequest(5,0); return;
+            }
             if (op==4) {
                 if (status==1) { int n=deleted; cancel(); listener.status("Eliminate "+n+" uscite dal dispositivo"); listener.finished(); return; }
                 if (status!=0) throw new Exception("Eliminazione non riuscita");
