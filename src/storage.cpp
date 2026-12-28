@@ -439,6 +439,42 @@ static void mapCommand(const String& cmd) {
     } else Serial.println("[MAP] ERR command");
 }
 
+// Read-only recursive SD inventory.
+struct SdInventory { uint32_t files=0, dirs=0; };
+static uint64_t scanSdDirectory(const String& path, SdInventory& stats, bool verbose, unsigned depth) {
+    if (depth > 24) { Serial.println("[SD] Directory depth limit reached"); return 0; }
+    File dir=SD_MMC.open(path);
+    if (!dir || !dir.isDirectory()) { if(dir) dir.close(); return 0; }
+    uint64_t bytes=0;
+    for (File f=dir.openNextFile(); f; f=dir.openNextFile()) {
+        String name=f.name();
+        if (!name.startsWith("/")) name=(path=="/" ? String("/") : path+"/")+name;
+        bool isDir=f.isDirectory();
+        uint64_t size=isDir ? 0 : f.size();
+        f.close();
+        if (isDir) {
+            ++stats.dirs;
+            if(verbose) Serial.printf("[SD] DIR %s\n",name.c_str());
+            size=scanSdDirectory(name,stats,verbose,depth+1);
+            if(verbose) Serial.printf("[SD] SIZE %s : %llu bytes\n",name.c_str(),(unsigned long long)size);
+        } else {
+            ++stats.files;
+            if(verbose) Serial.printf("[SD] FILE %s : %llu bytes\n",name.c_str(),(unsigned long long)size);
+        }
+        bytes+=size;
+    }
+    dir.close();
+    return bytes;
+}
+static void sdInventory(bool verbose) {
+    if (!sdReady) { Serial.println("[SD] Not mounted"); return; }
+    SdInventory stats;
+    uint64_t bytes=scanSdDirectory("/",stats,verbose,0);
+    uint64_t total=SD_MMC.totalBytes(), used=SD_MMC.usedBytes();
+    Serial.printf("[SD] Total=%llu Used=%llu Free=%llu bytes\n",(unsigned long long)total,(unsigned long long)used,(unsigned long long)(total>=used?total-used:0));
+    Serial.printf("[SD] Files=%lu Directories=%lu FileBytes=%llu\n",(unsigned long)stats.files,(unsigned long)stats.dirs,(unsigned long long)bytes);
+}
+
 // Non-blocking USB serial diagnostics and explicit maintenance.
 void handleStorageSerial() {
     static String command;
@@ -453,11 +489,9 @@ void handleStorageSerial() {
             } else if (command == "SD_FORMAT") {
                 Serial.println("[SD] Erases all SD files. Send SD_FORMAT CONFIRM");
             } else if (command == "SD_INFO") {
-                Serial.printf("[SD] Mounted: %s\n", sdReady ? "YES" : "NO");
-                if (sdReady) {
-                    unsigned long long total = SD_MMC.totalBytes(), used = SD_MMC.usedBytes();
-                    Serial.printf("[SD] Total: %llu bytes; used: %llu bytes; free: %llu bytes\n", total, used, total >= used ? total-used : 0ULL);
-                }
+                sdInventory(false);
+            } else if (command == "SD_LIST" || command == "SD_TREE") {
+                sdInventory(true);
             }
             command = "";
         } else if (command.length() < 280) command += c;
