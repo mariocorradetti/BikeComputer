@@ -3,6 +3,7 @@
 #include "environment_sensor.h"
 #include "weather.h"
 #include <Wire.h>
+#include <Preferences.h>
 #include <Adafruit_BMP280.h>
 #include <Adafruit_BME280.h>
 
@@ -16,6 +17,15 @@ namespace {
 float altitudeFiltered = NAN, ascentAnchor = NAN, gradeAnchor = NAN, gradeDistance = 0;
 float altitudeOffset = NAN;
 unsigned long lastCorrection = 0;
+unsigned long lastSaved = 0;
+float savedOffset = NAN;
+Preferences altitudePrefs;
+bool prefsReady = false;
+// HDOP is a horizontal-quality proxy, not a vertical accuracy estimate.
+float gpsWeight(float hdop) {
+    if (!isfinite(hdop) || hdop <= 0) return 0.1f;
+    return fmaxf(0.1f, fminf(1.0f, 1.5f / hdop));
+}
 bool wasRunning = false;
 void invalidateEnvironment() {
     environmentValid = false;
@@ -39,16 +49,27 @@ void updateBarometer(float p) {
     float gpsH = gpsAltitudeValue(), hdop = gpsHdop();
     unsigned long now = millis();
     if (gpsHasFix() && isfinite(gpsH) && gpsH > -500 && gpsH < 9000 &&
-        isfinite(hdop) && hdop > 0 && hdop < 2.0f) {
+        true) {
         float target = gpsH - altitudeFiltered;
         if (!isfinite(altitudeOffset)) altitudeOffset = target;
-        else if (lastCorrection) {
-            float dt = fminf((now - lastCorrection) / 1000.0f, 5.0f);
-            altitudeOffset += (1.0f - expf(-dt / 120.0f)) * (target - altitudeOffset);
+        else {
+            float dt = lastCorrection ? fminf((now - lastCorrection) / 1000.0f, 5.0f) : 1.0f;
+            altitudeOffset += (1.0f - expf(-dt * gpsWeight(hdop) / 120.0f)) * (target - altitudeOffset);
         }
         lastCorrection = now;
+        // Limit flash wear: save only meaningful changes, at most every 5 min.
+        if (prefsReady && (!isfinite(savedOffset) ||
+            (now - lastSaved >= 300000 && fabsf(altitudeOffset - savedOffset) >= 1.0f))) {
+            if (altitudePrefs.putFloat("offset", altitudeOffset) == sizeof(float)) {
+                savedOffset = altitudeOffset;
+                lastSaved = now;
+            }
+        }
     } else lastCorrection = 0;
     baroAltitude = altitudeFiltered + (isfinite(altitudeOffset) ? altitudeOffset : 0.0f);
+    Serial.printf("[ALT] GPS=%.1f baro=%.1f offset=%.1f final=%.1f HDOP=%.2f calibrated=%d\n",
+                  gpsHasFix() ? gpsH : NAN, altitudeFiltered, altitudeOffset, baroAltitude,
+                  hdop, isfinite(altitudeOffset));
     if (!rideRunning) {
         wasRunning = false;
         slope = 0;
@@ -119,6 +140,11 @@ void detectSensor()
 void initEnvironmentSensor()
 {
     seaLevelPressure = 1013.25f;
+    prefsReady = altitudePrefs.begin("altitude", false);
+    if (prefsReady && altitudePrefs.isKey("offset")) {
+        float v = altitudePrefs.getFloat("offset", NAN);
+        if (isfinite(v) && fabsf(v) < 3000.0f) altitudeOffset = savedOffset = v;
+    }
     detectSensor();
     lastRead = millis();
 }
