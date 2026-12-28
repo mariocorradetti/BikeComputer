@@ -1,3 +1,4 @@
+#include <vector>
 #include "storage.h"
 #include "bike_computer.h"
 #include "environment_sensor.h"
@@ -501,15 +502,46 @@ static bool sdFindEntry(const String& path, unsigned target, unsigned& count, Sd
     }
     dir.close(); return false;
 }
+// Cache the directory listing for one browsing session. Rebuild at index zero.
+// Deletion still verifies the path against the live filesystem.
+static std::vector<SdBrowserEntry> sdBrowserCache;
+static bool sdBrowserCacheValid=false;
+static bool sdCollect(const String& path, unsigned depth) {
+    if (depth>24 || sdBrowserCache.size()>=10000) return false;
+    File dir=SD_MMC.open(path);
+    if (!dir || !dir.isDirectory()) return false;
+    for (File f=dir.openNextFile(); f; f=dir.openNextFile()) {
+        String name=f.name();
+        if (!name.startsWith("/")) name=(path=="/" ? String("/") : path+"/")+name;
+        bool isDir=f.isDirectory(); uint32_t size=f.size(); f.close();
+        if (isDir) { if (!sdCollect(name,depth+1)) { dir.close(); return false; } }
+        else {
+            if (sdBrowserCache.size()>=10000) { dir.close(); return false; }
+            SdBrowserEntry e; e.path=name; e.size=size; e.hash=sdPathHash(name);
+            String leaf=name.substring(name.lastIndexOf('/')+1);
+            e.removable=name.startsWith("/maps/detail/") && validMapName(leaf) &&
+                name==String("/maps/detail/")+leaf;
+            sdBrowserCache.push_back(e);
+        }
+    }
+    dir.close(); return true;
+}
 int sdBrowserEntry(unsigned index, SdBrowserEntry& entry) {
-    if (!sdReady || mapUpload) return -1;
-    unsigned count=0;
-    return sdFindEntry("/",index,count,entry,0) ? 1 : 0;
+    if (!sdReady || mapUpload) { sdBrowserCacheValid=false; return -1; }
+    if (index==0 || !sdBrowserCacheValid) {
+        sdBrowserCache.clear();
+        sdBrowserCacheValid=sdCollect("/",0);
+        if (!sdBrowserCacheValid) { sdBrowserCache.clear(); return -1; }
+    }
+    if (index>=sdBrowserCache.size()) return 0;
+    entry=sdBrowserCache[index]; return 1;
 }
 bool sdBrowserDelete(unsigned index, uint32_t hash) {
     if (!sdReady || mapUpload || rideRunning || wasRunning || logFile || sessionPath.length()) return false;
     SdBrowserEntry e;
-    if (sdBrowserEntry(index,e)!=1 || !e.removable || e.hash!=hash) return false;
+    unsigned count=0;
+    if (!sdFindEntry("/",index,count,e,0) || !e.removable || e.hash!=hash) return false;
+    sdBrowserCacheValid=false;
     return SD_MMC.remove(e.path);
 }
 
